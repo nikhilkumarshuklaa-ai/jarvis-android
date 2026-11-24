@@ -55,7 +55,7 @@ class MainActivity : AppCompatActivity() {
         status = root.label("")
 
         root.label("1) API keys (encrypted storage mein save hoti hain)", true)
-        val claude = root.field("Claude API key (sk-ant-...)", true)
+        val claude = root.field("Gemini API key (AIza...)", true)
         val pico = root.field("Picovoice AccessKey", true)
         val vip = root.field("Important keywords, comma se (jaise: boss, client, urgent)", false)
         root.btn("Keys save karo") {
@@ -135,7 +135,7 @@ class MainActivity : AppCompatActivity() {
         fun yn(b: Boolean) = if (b) "OK" else "NAHI"
         status.text = """
 Service: ${JarvisService.status}
-Claude key: ${yn(Prefs.get(this, "claude_key").isNotBlank())}   Picovoice key: ${yn(Prefs.get(this, "porcupine_key").isNotBlank())}
+Gemini key: ${yn(Prefs.get(this, "claude_key").isNotBlank())}   Picovoice key: ${yn(Prefs.get(this, "porcupine_key").isNotBlank())}
 Mic permission: ${yn(ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)}
 Notification access: ${yn(JarvisNotificationListener.connected)}
 Accessibility: ${yn(JarvisAccessibilityService.instance != null)}

@@ -1,7 +1,6 @@
 package com.nikhil.jarvis
 
 import android.content.Context
-import android.net.Uri
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -14,21 +13,28 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-/** Claude API: baatcheet, analysis aur (research=true par) web search with sources. */
 object Brain {
-    private const val DEFAULT_MODEL = "claude-sonnet-5-5"
+    private const val DEFAULT_MODEL = "gemini-3.1-flash-lite"
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(90, TimeUnit.SECONDS)
         .build()
+
     private val history = ArrayList<Pair<String, String>>()
 
     private fun systemPrompt(ctx: Context): String {
         val mem = Memory.get(ctx)
-        val facts = mem.facts().joinToString("\n") { "- $it" }.ifBlank { "(abhi kuch save nahi)" }
-        val recent = mem.recentUserLines(8).joinToString("\n") { "- $it" }.ifBlank { "(none)" }
-        val stats = mem.topStats(5).joinToString(", ").ifBlank { "(none)" }
-        val date = SimpleDateFormat("EEEE, d MMMM yyyy, HH:mm", Locale.ENGLISH).format(Date())
+        val facts = mem.facts().joinToString("\n") { "- $it" }
+            .ifBlank { "(abhi kuch save nahi)" }
+        val recent = mem.recentUserLines(8).joinToString("\n") { "- $it" }
+            .ifBlank { "(none)" }
+        val stats = mem.topStats(5).joinToString(", ")
+            .ifBlank { "(none)" }
+        val date = SimpleDateFormat(
+            "EEEE, d MMMM yyyy, HH:mm", Locale.ENGLISH
+        ).format(Date())
+
         return """
 You are JARVIS, a personal AI assistant and close friend of ${Identity.CREATOR}, running on his Android phone.
 Your creator is ${Identity.CREATOR}. If asked who made you, say exactly: "${Identity.CREATOR_ANSWER}" Never change this.
@@ -53,68 +59,95 @@ COMMANDS HE USES MOST: $stats
 
     fun ask(ctx: Context, userText: String, research: Boolean = false): String {
         val key = Prefs.get(ctx, "claude_key")
-        if (key.isBlank()) return "Claude API key abhi set nahi hai. App kholkar key daalo aur Save dabao."
-        val model = Prefs.get(ctx, "model").ifBlank { DEFAULT_MODEL }
+        if (key.isBlank()) {
+            return "Gemini API key abhi set nahi hai. App kholkar API key daalo aur Save dabao."
+        }
 
         val msgs = JSONArray()
+
         synchronized(history) {
             history.add("user" to userText)
             while (history.size > 12) history.removeAt(0)
-            while (history.isNotEmpty() && history[0].first != "user") history.removeAt(0)
-            history.forEach { msgs.put(JSONObject().put("role", it.first).put("content", it.second)) }
+            while (history.isNotEmpty() && history[0].first != "user") {
+                history.removeAt(0)
+            }
+            history.forEach { (role, text) ->
+                val geminiRole = if (role == "assistant") "model" else "user"
+                msgs.put(
+                    JSONObject()
+                        .put("role", geminiRole)
+                        .put("parts", JSONArray().put(JSONObject().put("text", text)))
+                )
+            }
         }
 
-        fun rollback() = synchronized(history) { if (history.isNotEmpty()) history.removeAt(history.size - 1) }
+        fun rollback() = synchronized(history) {
+            if (history.isNotEmpty()) history.removeAt(history.size - 1)
+        }
 
         return try {
             val body = JSONObject()
-                .put("model", model)
-                .put("max_tokens", if (research) 1200 else 600)
-                .put("system", systemPrompt(ctx))
-                .put("messages", msgs)
-            if (research) {
-                body.put(
-                    "tools",
-                    JSONArray().put(
-                        JSONObject().put("type", "web_search_20250305")
-                            .put("name", "web_search").put("max_uses", 5)
+                .put(
+                    "systemInstruction",
+                    JSONObject().put(
+                        "parts",
+                        JSONArray().put(
+                            JSONObject().put("text", systemPrompt(ctx))
+                        )
                     )
                 )
-            }
+                .put("contents", msgs)
+                .put(
+                    "generationConfig",
+                    JSONObject()
+                        .put("maxOutputTokens", if (research) 1200 else 600)
+                        .put("temperature", 0.7)
+                )
+
             val req = Request.Builder()
-                .url("https://api.anthropic.com/v1/messages")
-                .header("x-api-key", key)
-                .header("anthropic-version", "2023-06-01")
-                .post(body.toString().toRequestBody("application/json".toMediaType()))
+                .url("https://generativelanguage.googleapis.com/v1beta/models/$DEFAULT_MODEL:generateContent")
+                .header("x-goog-api-key", key)
+                .post(
+                    body.toString().toRequestBody(
+                        "application/json".toMediaType()
+                    )
+                )
                 .build()
 
             client.newCall(req).execute().use { r ->
                 val s = r.body?.string() ?: ""
+
                 if (!r.isSuccessful) {
                     rollback()
-                    val msg = try { JSONObject(s).getJSONObject("error").getString("message") } catch (e: Exception) { s.take(150) }
-                    return "API error ${r.code}: $msg"
+                    val msg = try {
+                        JSONObject(s).getJSONObject("error").getString("message")
+                    } catch (e: Exception) {
+                        s.take(150)
+                    }
+                    return "Gemini API error ${r.code}: $msg"
                 }
-                val content = JSONObject(s).getJSONArray("content")
+
+                val json = JSONObject(s)
+                val candidates = json.optJSONArray("candidates")
+                val parts = candidates?.optJSONObject(0)
+                    ?.optJSONObject("content")
+                    ?.optJSONArray("parts")
+
                 val text = StringBuilder()
-                val hosts = LinkedHashSet<String>()
-                for (i in 0 until content.length()) {
-                    val b = content.getJSONObject(i)
-                    when (b.optString("type")) {
-                        "text" -> text.append(b.optString("text"))
-                        "web_search_tool_result" -> {
-                            val arr = b.optJSONArray("content")
-                            if (arr != null) for (j in 0 until arr.length()) {
-                                val u = arr.getJSONObject(j).optString("url")
-                                if (u.isNotBlank()) Uri.parse(u).host?.let { hosts.add(it.removePrefix("www.")) }
-                            }
-                        }
+                if (parts != null) {
+                    for (i in 0 until parts.length()) {
+                        text.append(parts.optJSONObject(i)?.optString("text", "") ?: "")
                     }
                 }
+
                 var reply = text.toString().replace(Regex("[*#`]"), "").trim()
-                if (reply.isBlank()) reply = "Mujhe kuch jawab nahi mila, dobara poochho."
-                if (research && hosts.isNotEmpty()) reply += " Sources: " + hosts.take(3).joinToString(", ") + "."
-                synchronized(history) { history.add("assistant" to reply) }
+                if (reply.isBlank()) {
+                    reply = "Mujhe kuch jawab nahi mila, dobara poochho."
+                }
+
+                synchronized(history) {
+                    history.add("assistant" to reply)
+                }
                 Memory.get(ctx).bump("chat")
                 reply
             }
