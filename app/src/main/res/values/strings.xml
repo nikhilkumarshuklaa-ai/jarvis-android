@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">JARVIS</string>
+    <string name="acc_desc">JARVIS ko aapki awaaz se screen par tap, scroll aur back/home jaise kaam karne deta hai. Ye sirf aapke command par chalta hai.</string>
+</resources>
