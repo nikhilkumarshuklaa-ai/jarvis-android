@@ -213,8 +213,8 @@ class MainActivity : AppCompatActivity() {
         orb.setOnClickListener { toggleJarvis() }
 
         val orbLp = LinearLayout.LayoutParams(
-            dp(230),
-            dp(230)
+            dp(250),
+            dp(250)
         )
         orbLp.gravity = Gravity.CENTER
         orbLp.setMargins(0, dp(22), 0, dp(12))
@@ -526,88 +526,224 @@ Battery: ${yn(pm.isIgnoringBatteryOptimizations(packageName))}
     }
 }
 
-class ArcReactorView(context: android.content.Context) :
-    View(context) {
+class ArcReactorView(context: android.content.Context) : View(context) {
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val handler = Handler(Looper.getMainLooper())
+
+    private var rotation = 0f
+    private var pulse = 0f
+    private var pulseDirection = 1f
+
+    private val animate = object : Runnable {
+        override fun run() {
+            rotation = (rotation + 1.1f) % 360f
+
+            pulse += 0.025f * pulseDirection
+
+            if (pulse >= 1f) pulseDirection = -1f
+            if (pulse <= 0f) pulseDirection = 1f
+
+            invalidate()
+            handler.postDelayed(this, 16L)
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        handler.removeCallbacks(animate)
+        handler.post(animate)
+    }
+
+    override fun onDetachedFromWindow() {
+        handler.removeCallbacks(animate)
+        super.onDetachedFromWindow()
+    }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
 
         val cx = width / 2f
         val cy = height / 2f
-        val radius = minOf(cx, cy) - 12f
+        val radius = minOf(cx, cy) - 10f
 
+        if (radius <= 0f) return
+
+        val cyan = Color.parseColor("#38D9FF")
+        val deep = Color.parseColor("#12618A")
+
+        // Outer energy glow
         paint.style = Paint.Style.FILL
-
         paint.shader = RadialGradient(
             cx,
             cy,
-            radius,
+            radius * 1.12f,
             intArrayOf(
-                Color.WHITE,
-                Color.parseColor("#38D9FF"),
-                Color.parseColor("#12618A"),
-                Color.parseColor("#07111F")
+                Color.argb(55, 56, 217, 255),
+                Color.argb(25, 18, 97, 138),
+                Color.TRANSPARENT
             ),
-            null,
+            floatArrayOf(0.25f, 0.68f, 1f),
             Shader.TileMode.CLAMP
         )
 
-        canvas.drawCircle(cx, cy, radius, paint)
+        canvas.drawCircle(cx, cy, radius * 1.12f, paint)
         paint.shader = null
 
-        paint.color = Color.parseColor("#38D9FF")
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 4f
+        // Dark reactor body
+        paint.style = Paint.Style.FILL
+        paint.color = Color.parseColor("#091A2D")
+        canvas.drawCircle(cx, cy, radius * 0.76f, paint)
 
-        canvas.drawCircle(cx, cy, radius * 0.78f, paint)
+        // Outer HUD rings
+        paint.style = Paint.Style.STROKE
+        paint.color = Color.argb(150, 56, 217, 255)
+        paint.strokeWidth = 2f
+        canvas.drawCircle(cx, cy, radius * 0.91f, paint)
+
+        paint.color = Color.argb(90, 56, 217, 255)
+        paint.strokeWidth = 1.5f
+        canvas.drawCircle(cx, cy, radius * 0.82f, paint)
+
+        // Rotating segmented rings
+        canvas.save()
+        canvas.rotate(rotation, cx, cy)
+
+        paint.color = cyan
+        paint.strokeWidth = 5f
+        paint.strokeCap = Paint.Cap.SQUARE
+
+        val ring = android.graphics.RectF(
+            cx - radius * 0.70f,
+            cy - radius * 0.70f,
+            cx + radius * 0.70f,
+            cy + radius * 0.70f
+        )
+
+        for (i in 0 until 12) {
+            canvas.drawArc(
+                ring,
+                i * 30f + 4f,
+                17f,
+                false,
+                paint
+            )
+        }
 
         paint.strokeWidth = 2f
-        canvas.drawCircle(cx, cy, radius * 0.57f, paint)
+
+        val inner = android.graphics.RectF(
+            cx - radius * 0.53f,
+            cy - radius * 0.53f,
+            cx + radius * 0.53f,
+            cy + radius * 0.53f
+        )
+
+        for (i in 0 until 8) {
+            canvas.drawArc(
+                inner,
+                i * 45f + 8f,
+                22f,
+                false,
+                paint
+            )
+        }
+
+        canvas.restore()
+
+        // Inner rotating energy spokes
+        canvas.save()
+        canvas.rotate(-rotation * 0.45f, cx, cy)
+
+        paint.color = Color.argb(190, 56, 217, 255)
+        paint.strokeWidth = 2f
 
         for (i in 0 until 8) {
             canvas.save()
             canvas.rotate(i * 45f, cx, cy)
 
-            paint.strokeWidth = 4f
-
             canvas.drawLine(
                 cx,
-                cy - radius * 0.58f,
+                cy - radius * 0.25f,
                 cx,
-                cy - radius * 0.78f,
+                cy - radius * 0.48f,
                 paint
             )
 
             canvas.restore()
         }
 
+        canvas.restore()
+
+        // Pulsating reactor core
+        val coreRadius = radius * (0.30f + pulse * 0.025f)
+
+        paint.style = Paint.Style.FILL
+        paint.shader = RadialGradient(
+            cx,
+            cy,
+            coreRadius * 1.5f,
+            intArrayOf(
+                Color.WHITE,
+                cyan,
+                deep,
+                Color.parseColor("#07111F")
+            ),
+            null,
+            Shader.TileMode.CLAMP
+        )
+
+        canvas.drawCircle(cx, cy, coreRadius * 1.5f, paint)
+        paint.shader = null
+
+        paint.color = Color.argb(210, 56, 217, 255)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 2f
+        canvas.drawCircle(cx, cy, coreRadius * 1.52f, paint)
+
+        // Reactor title
         paint.style = Paint.Style.FILL
         paint.color = Color.WHITE
         paint.textAlign = Paint.Align.CENTER
-
         paint.typeface = Typeface.create(
-            Typeface.DEFAULT,
+            "sans-serif",
             Typeface.BOLD
         )
 
-        paint.textSize = radius * 0.22f
+        paint.textSize = radius * 0.19f
 
         canvas.drawText(
             "JARVIS",
             cx,
-            cy + radius * 0.08f,
+            cy + radius * 0.055f,
             paint
         )
 
-        paint.textSize = radius * 0.10f
+        paint.textSize = radius * 0.085f
         paint.color = Color.parseColor("#07111F")
 
         canvas.drawText(
-            "CORE",
+            "CORE // ONLINE",
             cx,
-            cy + radius * 0.28f,
+            cy + radius * 0.23f,
+            paint
+        )
+
+        // HUD markers
+        paint.color = cyan
+        paint.textSize = radius * 0.075f
+
+        canvas.drawText(
+            "◈",
+            cx,
+            cy - radius * 0.98f,
+            paint
+        )
+
+        canvas.drawText(
+            "◈",
+            cx,
+            cy + radius * 1.04f,
             paint
         )
     }
