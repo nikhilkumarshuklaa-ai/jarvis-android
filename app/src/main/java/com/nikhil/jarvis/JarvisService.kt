@@ -44,6 +44,8 @@ class JarvisService : Service() {
     private var wl: PowerManager.WakeLock? = null
     @Volatile private var busy = false
     @Volatile private var stopping = false
+    @Volatile private var speaking = false
+    private var speakGen = 0
     private var started = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -108,11 +110,23 @@ class JarvisService : Service() {
     }
 
     private fun handleWake() {
-        if (busy || stopping) return
+        if (stopping) return
+        if (speaking) { interrupt(); return }
+        if (busy) return
         busy = true
         wake.stop()
         tone()
         main.postDelayed({ listenTurn(0) }, 350)
+    }
+
+    /** Jarvis bol rahi thi aur tumne beech mein "Jarvis" bola: chup ho jao aur suno. */
+    private fun interrupt() {
+        speakGen++
+        speaking = false
+        wake.stop()
+        speech.stopSpeaking()
+        tone()
+        main.postDelayed({ listenTurn(1) }, 400)
     }
 
     private fun listenTurn(round: Int) {
@@ -123,7 +137,23 @@ class JarvisService : Service() {
             }
             scope.launch {
                 val reply = router.process(text)
-                main.post { speech.speak(reply) { afterReply(round) } }
+                main.post { speakWithBargeIn(reply, round) }
+            }
+        }
+    }
+
+    /** Bolte waqt wake word (Vosk) chalu rakhta hai, taaki beech mein tok sako. */
+    private fun speakWithBargeIn(text: String, round: Int) {
+        val gen = ++speakGen
+        speaking = true
+        wake.start()
+        speech.speak(text) {
+            if (gen == speakGen) {
+                speaking = false
+                wake.stop()
+                main.postDelayed({
+                    if (gen == speakGen) afterReply(round)
+                }, 250)
             }
         }
     }
