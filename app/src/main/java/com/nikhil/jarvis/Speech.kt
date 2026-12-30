@@ -50,6 +50,14 @@ class Speech(context: Context) {
             callbacks[id] = done
             val hindi = c.any { it in '\u0900'..'\u097F' }
             tts.language = if (hindi) Locale("hi", "IN") else Locale("en", "IN")
+            val want = if (hindi) "hi" else "en"
+            try {
+                tts.voices?.filter { it.locale.language == want }
+                    ?.maxByOrNull { it.quality }
+                    ?.let { tts.voice = it }
+            } catch (_: Exception) {}
+            tts.setSpeechRate(0.95f)
+            tts.setPitch(1.0f)
             if (tts.speak(c, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) finish(id)
         }
     }
