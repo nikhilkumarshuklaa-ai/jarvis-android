@@ -29,6 +29,10 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.sin
 
 class MainActivity : AppCompatActivity() {
 
@@ -36,27 +40,64 @@ class MainActivity : AppCompatActivity() {
     private lateinit var out: TextView
     private lateinit var homeScreen: LinearLayout
     private lateinit var settingsScreen: LinearLayout
+    private lateinit var clockText: TextView
+    private lateinit var dateText: TextView
+    private lateinit var serviceText: TextView
+    private lateinit var visualizer: WaveformView
 
     private val router by lazy { Router(this) }
 
-    private val bg = Color.parseColor("#07111F")
-    private val card = Color.parseColor("#0F2138")
-    private val cyan = Color.parseColor("#38D9FF")
+    private val bg = Color.parseColor("#040B16")
+    private val card = Color.parseColor("#0A192B")
+    private val cyan = Color.parseColor("#35DFFF")
+    private val blue = Color.parseColor("#168BFF")
     private val white = Color.WHITE
-    private val hintColor = Color.parseColor("#7F9BB8")
+    private val muted = Color.parseColor("#829DB9")
+    private val green = Color.parseColor("#46F5B0")
 
-    private fun dp(v: Int) =
+    private val handler = Handler(Looper.getMainLooper())
+
+    private val clockRunnable = object : Runnable {
+        override fun run() {
+            if (::clockText.isInitialized) {
+                clockText.text = SimpleDateFormat(
+                    "HH:mm:ss",
+                    Locale.getDefault()
+                ).format(Date())
+
+                dateText.text = SimpleDateFormat(
+                    "EEEE, dd MMMM yyyy",
+                    Locale.getDefault()
+                ).format(Date())
+            }
+
+            handler.postDelayed(this, 1000L)
+        }
+    }
+
+    private fun dp(v: Int): Int =
         (v * resources.displayMetrics.density).toInt()
+
+    private fun rounded(
+        color: Int,
+        stroke: Int = Color.TRANSPARENT,
+        radius: Int = 18
+    ): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
+            if (stroke != Color.TRANSPARENT) {
+                setStroke(dp(1), stroke)
+            }
+        }
+    }
 
     private fun panel(): LinearLayout {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = GradientDrawable().apply {
-                setColor(card)
-                cornerRadius = dp(16).toFloat()
-                setStroke(dp(1), Color.parseColor("#284766"))
-            }
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+            background = rounded(card, Color.parseColor("#193A58"))
+
             val lp = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -78,7 +119,8 @@ class MainActivity : AppCompatActivity() {
             textSize = size
             setTextColor(color)
             if (bold) typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, dp(5), 0, dp(5))
+            setPadding(0, dp(4), 0, dp(4))
+            letterSpacing = if (bold) 0.06f else 0f
         }
         parent.addView(tv)
         return tv
@@ -92,19 +134,20 @@ class MainActivity : AppCompatActivity() {
         val button = Button(this).apply {
             this.text = text
             isAllCaps = false
-            setTextColor(white)
-            textSize = 14f
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#183550"))
-                cornerRadius = dp(12).toFloat()
-                setStroke(dp(1), cyan)
-            }
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(cyan)
+            background = rounded(
+                Color.parseColor("#102C46"),
+                Color.parseColor("#267DA4"),
+                12
+            )
             setOnClickListener { onClick() }
         }
 
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
-            dp(52)
+            dp(50)
         )
         lp.setMargins(0, dp(5), 0, dp(5))
         parent.addView(button, lp)
@@ -117,7 +160,7 @@ class MainActivity : AppCompatActivity() {
     ): EditText {
         val edit = EditText(this).apply {
             this.hint = hint
-            setHintTextColor(hintColor)
+            setHintTextColor(muted)
             setTextColor(white)
             textSize = 14f
             maxLines = 1
@@ -129,12 +172,11 @@ class MainActivity : AppCompatActivity() {
                 InputType.TYPE_CLASS_TEXT
             }
 
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#091A2D"))
-                cornerRadius = dp(10).toFloat()
-                setStroke(dp(1), Color.parseColor("#284766"))
-            }
-
+            background = rounded(
+                Color.parseColor("#061321"),
+                Color.parseColor("#244A69"),
+                10
+            )
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }
 
@@ -144,8 +186,45 @@ class MainActivity : AppCompatActivity() {
         )
         lp.setMargins(0, dp(5), 0, dp(5))
         parent.addView(edit, lp)
-
         return edit
+    }
+
+    private fun sectionTitle(
+        parent: LinearLayout,
+        title: String,
+        subtitle: String
+    ) {
+        label(parent, title, 16f, cyan, true)
+        label(parent, subtitle, 11f, muted)
+    }
+
+    private fun metricCard(
+        parent: LinearLayout,
+        title: String,
+        value: String,
+        detail: String
+    ) {
+        val item = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = rounded(
+                Color.parseColor("#0B2034"),
+                Color.parseColor("#1B4967"),
+                13
+            )
+        }
+
+        label(item, title, 10f, muted, true)
+        label(item, value, 16f, cyan, true)
+        label(item, detail, 10f, muted)
+
+        val lp = LinearLayout.LayoutParams(
+            0,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            1f
+        )
+        lp.setMargins(dp(3), dp(4), dp(3), dp(4))
+        parent.addView(item, lp)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -153,15 +232,17 @@ class MainActivity : AppCompatActivity() {
 
         window.statusBarColor = bg
         window.navigationBarColor = bg
+        window.decorView.systemUiVisibility = 0
 
         val scroll = ScrollView(this).apply {
             setBackgroundColor(bg)
             isFillViewport = true
+            overScrollMode = View.OVER_SCROLL_NEVER
         }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(30))
+            setPadding(dp(17), dp(15), dp(17), dp(28))
         }
 
         scroll.addView(root)
@@ -182,108 +263,246 @@ class MainActivity : AppCompatActivity() {
         buildHome()
         buildSettings()
         refresh()
+
+        handler.post(clockRunnable)
     }
 
     private fun buildHome() {
 
-        label(
-            homeScreen,
-            "J.A.R.V.I.S",
-            30f,
-            cyan,
-            true
-        ).gravity = Gravity.CENTER
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
 
-        label(
-            homeScreen,
-            "PERSONAL AI ASSISTANT",
-            11f,
-            hintColor,
-            true
-        ).gravity = Gravity.CENTER
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
 
-        label(
-            homeScreen,
-            "Creator: ${Identity.CREATOR}",
-            13f,
-            hintColor
-        ).gravity = Gravity.CENTER
+        label(brand, "J.A.R.V.I.S", 25f, cyan, true)
+        label(brand, "ADVANCED AI INTERFACE", 9f, muted, true)
 
-        val orb = ArcReactorView(this)
-        orb.setOnClickListener { toggleJarvis() }
-
-        val orbLp = LinearLayout.LayoutParams(
-            dp(250),
-            dp(250)
+        top.addView(
+            brand,
+            LinearLayout.LayoutParams(0, -2, 1f)
         )
-        orbLp.gravity = Gravity.CENTER
-        orbLp.setMargins(0, dp(22), 0, dp(12))
-        homeScreen.addView(orb, orbLp)
+
+        val version = TextView(this).apply {
+            text = "SYSTEM 3.0"
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(green)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = rounded(
+                Color.parseColor("#0C2C2A"),
+                Color.parseColor("#1D7967"),
+                9
+            )
+        }
+
+        top.addView(version)
+        homeScreen.addView(top)
 
         label(
             homeScreen,
-            "TAP THE CORE TO START / STOP",
+            "PERSONAL INTELLIGENCE • HOLOGRAPHIC CONTROL",
+            9f,
+            muted,
+            true
+        )
+
+        val clockPanel = panel()
+
+        label(clockPanel, "LOCAL SYSTEM TIME", 9f, muted, true)
+
+        clockText = label(
+            clockPanel,
+            "--:--:--",
+            30f,
+            white,
+            true
+        )
+
+        dateText = label(
+            clockPanel,
+            "Loading date...",
             11f,
+            muted
+        )
+
+        homeScreen.addView(clockPanel)
+
+        val reactorPanel = panel().apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(12), dp(8), dp(12))
+        }
+
+        val reactor = ArcReactorView(this)
+        reactor.setOnClickListener { toggleJarvis() }
+
+        val reactorLp = LinearLayout.LayoutParams(
+            dp(260),
+            dp(260)
+        )
+        reactorLp.gravity = Gravity.CENTER
+        reactorPanel.addView(reactor, reactorLp)
+
+        label(
+            reactorPanel,
+            "TOUCH CORE TO ACTIVATE",
+            10f,
             cyan,
             true
         ).gravity = Gravity.CENTER
 
-        val statusPanel = panel()
-        label(statusPanel, "SYSTEM STATUS", 17f, cyan, true)
+        label(
+            reactorPanel,
+            "VOICE INTERFACE • READY FOR COMMAND",
+            9f,
+            muted
+        ).gravity = Gravity.CENTER
+
+        homeScreen.addView(reactorPanel)
+
+        val visualPanel = panel()
+
+        sectionTitle(
+            visualPanel,
+            "NEURAL SIGNAL",
+            "VISUAL INTERFACE ACTIVITY"
+        )
+
+        visualizer = WaveformView(this)
+
+        visualPanel.addView(
+            visualizer,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(65)
+            )
+        )
+
+        homeScreen.addView(visualPanel)
+
+        val systemPanel = panel()
+
+        sectionTitle(
+            systemPanel,
+            "SYSTEM OVERVIEW",
+            "LIVE APPLICATION DIAGNOSTICS"
+        )
+
+        serviceText = label(
+            systemPanel,
+            "SERVICE STATUS: CHECKING",
+            12f,
+            green,
+            true
+        )
+
+        val metrics = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+
+        metricCard(
+            metrics,
+            "AI ENGINE",
+            "GEMINI",
+            "API integration"
+        )
+
+        metricCard(
+            metrics,
+            "VOICE",
+            "ACTIVE",
+            "Voice module"
+        )
+
+        metricCard(
+            metrics,
+            "SECURITY",
+            "LOCAL",
+            "Device settings"
+        )
+
+        systemPanel.addView(metrics)
 
         status = label(
-            statusPanel,
-            "Loading system status...",
-            13f,
-            white
+            systemPanel,
+            "Loading system diagnostics...",
+            11f,
+            muted
         )
 
-        homeScreen.addView(statusPanel)
+        homeScreen.addView(systemPanel)
 
         val commandPanel = panel()
-        label(commandPanel, "COMMAND CONSOLE", 17f, cyan, true)
+
+        sectionTitle(
+            commandPanel,
+            "COMMAND TERMINAL",
+            "ENTER A COMMAND TO CONTROL JARVIS"
+        )
 
         val input = field(
             commandPanel,
-            "Type command: flashlight on",
+            "Example: flashlight on",
             false
         )
 
-        actionButton(commandPanel, "EXECUTE COMMAND") {
+        actionButton(commandPanel, "▶  EXECUTE COMMAND") {
             val txt = input.text.toString().trim()
 
             if (txt.isNotEmpty()) {
-                out.text = "Processing command..."
+                out.text = "PROCESSING REQUEST..."
+                out.setTextColor(cyan)
 
                 Thread {
-                    val result = router.process(txt)
+                    val result = try {
+                        router.process(txt)
+                    } catch (e: Exception) {
+                        "Command error: ${e.message}"
+                    }
+
                     runOnUiThread {
                         out.text = result
                     }
                 }.start()
+            } else {
+                Toast.makeText(
+                    this,
+                    "Please enter a command",
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
 
+        label(commandPanel, "SYSTEM RESPONSE", 10f, muted, true)
+
         out = label(
             commandPanel,
-            "Command response will appear here.",
+            "Awaiting your command...",
             13f,
-            hintColor
+            white
         )
 
         homeScreen.addView(commandPanel)
 
         val langPanel = panel()
-        label(langPanel, "VOICE LANGUAGE", 16f, cyan, true)
+
+        sectionTitle(
+            langPanel,
+            "VOICE CONFIGURATION",
+            "SELECT YOUR PREFERRED LANGUAGE"
+        )
 
         val langBtn = Button(this).apply {
             isAllCaps = false
             setTextColor(white)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#183550"))
-                cornerRadius = dp(12).toFloat()
-                setStroke(dp(1), cyan)
-            }
+            background = rounded(
+                Color.parseColor("#102C46"),
+                Color.parseColor("#267DA4"),
+                12
+            )
         }
 
         fun updateLanguage() {
@@ -291,9 +510,9 @@ class MainActivity : AppCompatActivity() {
                 .ifBlank { "hi-IN" }
 
             langBtn.text = if (language == "hi-IN") {
-                "Hindi (India)  •  Tap to change"
+                "HINDI (INDIA)  •  TAP TO CHANGE"
             } else {
-                "English (India)  •  Tap to change"
+                "ENGLISH (INDIA)  •  TAP TO CHANGE"
             }
         }
 
@@ -314,31 +533,52 @@ class MainActivity : AppCompatActivity() {
         langPanel.addView(langBtn)
         homeScreen.addView(langPanel)
 
-        actionButton(homeScreen, "⚙  OPEN SETTINGS") {
+        actionButton(homeScreen, "⚙  SYSTEM SETTINGS") {
             homeScreen.visibility = View.GONE
             settingsScreen.visibility = View.VISIBLE
             refresh()
         }
+
+        label(
+            homeScreen,
+            "DESIGNED & DEVELOPED BY ${Identity.CREATOR}",
+            9f,
+            muted,
+            true
+        ).gravity = Gravity.CENTER
     }
 
     private fun buildSettings() {
 
         label(
             settingsScreen,
-            "SYSTEM SETTINGS",
+            "SYSTEM CONTROL",
             25f,
             cyan,
             true
         )
 
-        actionButton(settingsScreen, "← BACK TO HOME") {
+        label(
+            settingsScreen,
+            "CONFIGURATION • PERMISSIONS • PRIVACY",
+            10f,
+            muted,
+            true
+        )
+
+        actionButton(settingsScreen, "←  BACK TO JARVIS") {
             settingsScreen.visibility = View.GONE
             homeScreen.visibility = View.VISIBLE
             refresh()
         }
 
         val keyPanel = panel()
-        label(keyPanel, "API CONFIGURATION", 17f, cyan, true)
+
+        sectionTitle(
+            keyPanel,
+            "API CONFIGURATION",
+            "CONFIGURE YOUR AI AND VOICE SERVICES"
+        )
 
         val gemini = field(
             keyPanel,
@@ -358,12 +598,14 @@ class MainActivity : AppCompatActivity() {
             false
         )
 
-        actionButton(keyPanel, "SAVE API KEYS") {
+        actionButton(keyPanel, "SAVE CONFIGURATION") {
+
             listOf(
                 "claude_key" to gemini,
                 "porcupine_key" to pico,
                 "vip" to vip
             ).forEach { (key, edit) ->
+
                 val value = edit.text.toString().trim()
 
                 if (value.isNotEmpty()) {
@@ -385,9 +627,15 @@ class MainActivity : AppCompatActivity() {
         settingsScreen.addView(keyPanel)
 
         val permissionPanel = panel()
-        label(permissionPanel, "PERMISSIONS", 17f, cyan, true)
+
+        sectionTitle(
+            permissionPanel,
+            "PERMISSION CONTROL",
+            "MANAGE DEVICE ACCESS"
+        )
 
         actionButton(permissionPanel, "ALLOW BASIC PERMISSIONS") {
+
             val permissions = mutableListOf(
                 Manifest.permission.RECORD_AUDIO,
                 Manifest.permission.CALL_PHONE,
@@ -445,9 +693,15 @@ class MainActivity : AppCompatActivity() {
         settingsScreen.addView(permissionPanel)
 
         val privacyPanel = panel()
-        label(privacyPanel, "PRIVACY", 17f, cyan, true)
+
+        sectionTitle(
+            privacyPanel,
+            "PRIVACY & MEMORY",
+            "MANAGE LOCALLY STORED JARVIS DATA"
+        )
 
         actionButton(privacyPanel, "DELETE ALL JARVIS MEMORY") {
+
             Memory.get(this).clearAll()
             NotifStore.clear()
 
@@ -462,7 +716,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun toggleJarvis() {
+
         if (JarvisService.status.contains("RUNNING", true)) {
+
             startService(
                 Intent(this, JarvisService::class.java)
                     .setAction(JarvisService.ACTION_STOP)
@@ -494,9 +750,9 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        Handler(Looper.getMainLooper()).postDelayed(
+        handler.postDelayed(
             { refresh() },
-            1200
+            1200L
         )
     }
 
@@ -505,7 +761,13 @@ class MainActivity : AppCompatActivity() {
         refresh()
     }
 
+    override fun onDestroy() {
+        handler.removeCallbacks(clockRunnable)
+        super.onDestroy()
+    }
+
     private fun refresh() {
+
         if (!::status.isInitialized) return
 
         val pm = getSystemService(POWER_SERVICE) as PowerManager
@@ -513,16 +775,95 @@ class MainActivity : AppCompatActivity() {
         fun yn(value: Boolean) =
             if (value) "✓ READY" else "✗ NOT READY"
 
+        val running = JarvisService.status.contains(
+            "RUNNING",
+            true
+        )
+
+        serviceText.text = if (running) {
+            "● JARVIS SERVICE: RUNNING"
+        } else {
+            "● JARVIS SERVICE: STOPPED"
+        }
+
+        serviceText.setTextColor(
+            if (running) green else muted
+        )
+
         status.text = """
-Service: ${JarvisService.status}
-Gemini API: ${yn(Prefs.get(this, "claude_key").isNotBlank())}
-Picovoice: ${yn(Prefs.get(this, "porcupine_key").isNotBlank())}
-Microphone: ${yn(ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)}
-Notifications: ${yn(JarvisNotificationListener.connected)}
-Accessibility: ${yn(JarvisAccessibilityService.instance != null)}
-Overlay: ${yn(Settings.canDrawOverlays(this))}
-Battery: ${yn(pm.isIgnoringBatteryOptimizations(packageName))}
+SERVICE: ${JarvisService.status}
+GEMINI API: ${yn(Prefs.get(this, "claude_key").isNotBlank())}
+PICOVOICE: ${yn(Prefs.get(this, "porcupine_key").isNotBlank())}
+MICROPHONE: ${yn(ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)}
+NOTIFICATIONS: ${yn(JarvisNotificationListener.connected)}
+ACCESSIBILITY: ${yn(JarvisAccessibilityService.instance != null)}
+OVERLAY: ${yn(Settings.canDrawOverlays(this))}
+BATTERY: ${yn(pm.isIgnoringBatteryOptimizations(packageName))}
         """.trimIndent()
+    }
+}
+
+class WaveformView(context: android.content.Context) : View(context) {
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val handler = Handler(Looper.getMainLooper())
+    private var phase = 0f
+
+    private val animate = object : Runnable {
+        override fun run() {
+            phase += 0.12f
+            invalidate()
+            handler.postDelayed(this, 35L)
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        handler.removeCallbacks(animate)
+        handler.post(animate)
+    }
+
+    override fun onDetachedFromWindow() {
+        handler.removeCallbacks(animate)
+        super.onDetachedFromWindow()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+
+        val bars = 31
+        val gap = width.toFloat() / (bars + 1)
+        val centerY = height / 2f
+
+        for (i in 0 until bars) {
+            val wave = sin(phase + i * 0.42f)
+            val wave2 = sin(phase * 0.7f + i * 0.21f)
+
+            val barHeight = (
+                height * 0.12f +
+                    height * 0.30f * kotlin.math.abs(wave) +
+                    height * 0.16f * kotlin.math.abs(wave2)
+                )
+
+            val x = gap * (i + 1)
+
+            paint.color = if (i % 3 == 0) {
+                Color.parseColor("#168BFF")
+            } else {
+                Color.parseColor("#35DFFF")
+            }
+
+            paint.strokeWidth = 3.5f
+            paint.strokeCap = Paint.Cap.ROUND
+
+            canvas.drawLine(
+                x,
+                centerY - barHeight / 2f,
+                x,
+                centerY + barHeight / 2f,
+                paint
+            )
+        }
     }
 }
 
@@ -569,17 +910,17 @@ class ArcReactorView(context: android.content.Context) : View(context) {
 
         if (radius <= 0f) return
 
-        val cyan = Color.parseColor("#38D9FF")
+        val cyan = Color.parseColor("#35DFFF")
         val deep = Color.parseColor("#12618A")
 
-        // Outer energy glow
         paint.style = Paint.Style.FILL
+
         paint.shader = RadialGradient(
             cx,
             cy,
             radius * 1.12f,
             intArrayOf(
-                Color.argb(55, 56, 217, 255),
+                Color.argb(65, 53, 223, 255),
                 Color.argb(25, 18, 97, 138),
                 Color.TRANSPARENT
             ),
@@ -590,22 +931,19 @@ class ArcReactorView(context: android.content.Context) : View(context) {
         canvas.drawCircle(cx, cy, radius * 1.12f, paint)
         paint.shader = null
 
-        // Dark reactor body
+        paint.color = Color.parseColor("#07182A")
         paint.style = Paint.Style.FILL
-        paint.color = Color.parseColor("#091A2D")
         canvas.drawCircle(cx, cy, radius * 0.76f, paint)
 
-        // Outer HUD rings
         paint.style = Paint.Style.STROKE
-        paint.color = Color.argb(150, 56, 217, 255)
+        paint.color = Color.argb(180, 53, 223, 255)
         paint.strokeWidth = 2f
         canvas.drawCircle(cx, cy, radius * 0.91f, paint)
 
-        paint.color = Color.argb(90, 56, 217, 255)
+        paint.color = Color.argb(90, 53, 223, 255)
         paint.strokeWidth = 1.5f
         canvas.drawCircle(cx, cy, radius * 0.82f, paint)
 
-        // Rotating segmented rings
         canvas.save()
         canvas.rotate(rotation, cx, cy)
 
@@ -651,11 +989,10 @@ class ArcReactorView(context: android.content.Context) : View(context) {
 
         canvas.restore()
 
-        // Inner rotating energy spokes
         canvas.save()
         canvas.rotate(-rotation * 0.45f, cx, cy)
 
-        paint.color = Color.argb(190, 56, 217, 255)
+        paint.color = Color.argb(190, 53, 223, 255)
         paint.strokeWidth = 2f
 
         for (i in 0 until 8) {
@@ -675,10 +1012,10 @@ class ArcReactorView(context: android.content.Context) : View(context) {
 
         canvas.restore()
 
-        // Pulsating reactor core
         val coreRadius = radius * (0.30f + pulse * 0.025f)
 
         paint.style = Paint.Style.FILL
+
         paint.shader = RadialGradient(
             cx,
             cy,
@@ -696,12 +1033,11 @@ class ArcReactorView(context: android.content.Context) : View(context) {
         canvas.drawCircle(cx, cy, coreRadius * 1.5f, paint)
         paint.shader = null
 
-        paint.color = Color.argb(210, 56, 217, 255)
+        paint.color = Color.argb(210, 53, 223, 255)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 2f
         canvas.drawCircle(cx, cy, coreRadius * 1.52f, paint)
 
-        // Reactor title
         paint.style = Paint.Style.FILL
         paint.color = Color.WHITE
         paint.textAlign = Paint.Align.CENTER
@@ -719,7 +1055,7 @@ class ArcReactorView(context: android.content.Context) : View(context) {
             paint
         )
 
-        paint.textSize = radius * 0.085f
+        paint.textSize = radius * 0.075f
         paint.color = Color.parseColor("#07111F")
 
         canvas.drawText(
@@ -729,7 +1065,6 @@ class ArcReactorView(context: android.content.Context) : View(context) {
             paint
         )
 
-        // HUD markers
         paint.color = cyan
         paint.textSize = radius * 0.075f
 
