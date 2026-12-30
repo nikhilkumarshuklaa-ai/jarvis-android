@@ -44,7 +44,6 @@ class MainActivity : AppCompatActivity() {
     private val cyan = Color.parseColor("#38D9FF")
     private val white = Color.WHITE
     private val hintColor = Color.parseColor("#7F9BB8")
-    private val amber = Color.parseColor("#FFB347")
 
     private fun dp(v: Int) =
         (v * resources.displayMetrics.density).toInt()
@@ -102,6 +101,7 @@ class MainActivity : AppCompatActivity() {
             }
             setOnClickListener { onClick() }
         }
+
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             dp(52)
@@ -120,26 +120,31 @@ class MainActivity : AppCompatActivity() {
             setHintTextColor(hintColor)
             setTextColor(white)
             textSize = 14f
-            singleLine = true
+            maxLines = 1
+
             inputType = if (secret) {
                 InputType.TYPE_CLASS_TEXT or
                     InputType.TYPE_TEXT_VARIATION_PASSWORD
             } else {
                 InputType.TYPE_CLASS_TEXT
             }
+
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#091A2D"))
                 cornerRadius = dp(10).toFloat()
                 setStroke(dp(1), Color.parseColor("#284766"))
             }
+
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }
+
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             dp(54)
         )
         lp.setMargins(0, dp(5), 0, dp(5))
         parent.addView(edit, lp)
+
         return edit
     }
 
@@ -249,6 +254,7 @@ class MainActivity : AppCompatActivity() {
 
             if (txt.isNotEmpty()) {
                 out.text = "Processing command..."
+
                 Thread {
                     val result = router.process(txt)
                     runOnUiThread {
@@ -283,6 +289,7 @@ class MainActivity : AppCompatActivity() {
         fun updateLanguage() {
             val language = Prefs.get(this, "lang")
                 .ifBlank { "hi-IN" }
+
             langBtn.text = if (language == "hi-IN") {
                 "Hindi (India)  •  Tap to change"
             } else {
@@ -299,6 +306,7 @@ class MainActivity : AppCompatActivity() {
                 "lang",
                 if (current == "hi-IN") "en-IN" else "hi-IN"
             )
+
             updateLanguage()
         }
 
@@ -357,9 +365,11 @@ class MainActivity : AppCompatActivity() {
                 "vip" to vip
             ).forEach { (key, edit) ->
                 val value = edit.text.toString().trim()
+
                 if (value.isNotEmpty()) {
                     Prefs.set(this, key, value)
                 }
+
                 edit.setText("")
             }
 
@@ -457,8 +467,11 @@ class MainActivity : AppCompatActivity() {
                 Intent(this, JarvisService::class.java)
                     .setAction(JarvisService.ACTION_STOP)
             )
+
             Prefs.set(this, "enabled", "0")
+
         } else {
+
             if (
                 ContextCompat.checkSelfPermission(
                     this,
@@ -526,6 +539,7 @@ class ArcReactorView(context: android.content.Context) :
         val radius = minOf(cx, cy) - 12f
 
         paint.style = Paint.Style.FILL
+
         paint.shader = RadialGradient(
             cx,
             cy,
@@ -546,6 +560,7 @@ class ArcReactorView(context: android.content.Context) :
         paint.color = Color.parseColor("#38D9FF")
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 4f
+
         canvas.drawCircle(cx, cy, radius * 0.78f, paint)
 
         paint.strokeWidth = 2f
@@ -554,7 +569,9 @@ class ArcReactorView(context: android.content.Context) :
         for (i in 0 until 8) {
             canvas.save()
             canvas.rotate(i * 45f, cx, cy)
+
             paint.strokeWidth = 4f
+
             canvas.drawLine(
                 cx,
                 cy - radius * 0.58f,
@@ -562,16 +579,19 @@ class ArcReactorView(context: android.content.Context) :
                 cy - radius * 0.78f,
                 paint
             )
+
             canvas.restore()
         }
 
         paint.style = Paint.Style.FILL
         paint.color = Color.WHITE
         paint.textAlign = Paint.Align.CENTER
+
         paint.typeface = Typeface.create(
             Typeface.DEFAULT,
             Typeface.BOLD
         )
+
         paint.textSize = radius * 0.22f
 
         canvas.drawText(
