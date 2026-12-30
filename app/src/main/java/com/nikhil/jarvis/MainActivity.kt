@@ -3,6 +3,13 @@ package com.nikhil.jarvis
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -11,6 +18,8 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.text.InputType
+import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -22,126 +31,564 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 
 class MainActivity : AppCompatActivity() {
+
     private lateinit var status: TextView
     private lateinit var out: TextView
+    private lateinit var homeScreen: LinearLayout
+    private lateinit var settingsScreen: LinearLayout
+
     private val router by lazy { Router(this) }
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private val bg = Color.parseColor("#07111F")
+    private val card = Color.parseColor("#0F2138")
+    private val cyan = Color.parseColor("#38D9FF")
+    private val white = Color.WHITE
+    private val hintColor = Color.parseColor("#7F9BB8")
+    private val amber = Color.parseColor("#FFB347")
 
-    private fun LinearLayout.label(t: String, bold: Boolean = false): TextView {
-        val tv = TextView(this@MainActivity).apply { text = t; textSize = if (bold) 20f else 14f; setPadding(0, dp(10), 0, dp(4)) }
-        addView(tv); return tv
-    }
+    private fun dp(v: Int) =
+        (v * resources.displayMetrics.density).toInt()
 
-    private fun LinearLayout.btn(t: String, onClick: () -> Unit) {
-        addView(Button(this@MainActivity).apply { text = t; isAllCaps = false; setOnClickListener { onClick() } })
-    }
-
-    private fun LinearLayout.field(hint: String, secret: Boolean): EditText {
-        val e = EditText(this@MainActivity).apply {
-            this.hint = hint
-            inputType = if (secret) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_CLASS_TEXT
+    private fun panel(): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = GradientDrawable().apply {
+                setColor(card)
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), Color.parseColor("#284766"))
+            }
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.setMargins(0, dp(8), 0, dp(8))
+            layoutParams = lp
         }
-        addView(e); return e
+    }
+
+    private fun label(
+        parent: LinearLayout,
+        text: String,
+        size: Float = 14f,
+        color: Int = white,
+        bold: Boolean = false
+    ): TextView {
+        val tv = TextView(this).apply {
+            this.text = text
+            textSize = size
+            setTextColor(color)
+            if (bold) typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(5), 0, dp(5))
+        }
+        parent.addView(tv)
+        return tv
+    }
+
+    private fun actionButton(
+        parent: LinearLayout,
+        text: String,
+        onClick: () -> Unit
+    ) {
+        val button = Button(this).apply {
+            this.text = text
+            isAllCaps = false
+            setTextColor(white)
+            textSize = 14f
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#183550"))
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), cyan)
+            }
+            setOnClickListener { onClick() }
+        }
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            dp(52)
+        )
+        lp.setMargins(0, dp(5), 0, dp(5))
+        parent.addView(button, lp)
+    }
+
+    private fun field(
+        parent: LinearLayout,
+        hint: String,
+        secret: Boolean
+    ): EditText {
+        val edit = EditText(this).apply {
+            this.hint = hint
+            setHintTextColor(hintColor)
+            setTextColor(white)
+            textSize = 14f
+            singleLine = true
+            inputType = if (secret) {
+                InputType.TYPE_CLASS_TEXT or
+                    InputType.TYPE_TEXT_VARIATION_PASSWORD
+            } else {
+                InputType.TYPE_CLASS_TEXT
+            }
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#091A2D"))
+                cornerRadius = dp(10).toFloat()
+                setStroke(dp(1), Color.parseColor("#284766"))
+            }
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            dp(54)
+        )
+        lp.setMargins(0, dp(5), 0, dp(5))
+        parent.addView(edit, lp)
+        return edit
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(32)) }
-        setContentView(ScrollView(this).apply { addView(root) })
 
-        root.label("JARVIS", true)
-        root.label("Creator: ${Identity.CREATOR}")
-        status = root.label("")
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
 
-        root.label("1) API keys (encrypted storage mein save hoti hain)", true)
-        val claude = root.field("Gemini API key (AIza...)", true)
-        val pico = root.field("Picovoice AccessKey", true)
-        val vip = root.field("Important keywords, comma se (jaise: boss, client, urgent)", false)
-        root.btn("Keys save karo") {
-            listOf("claude_key" to claude, "porcupine_key" to pico, "vip" to vip).forEach { (k, e) ->
-                val v = e.text.toString().trim()
-                if (v.isNotEmpty()) Prefs.set(this, k, v)
-                e.setText("")
-            }
-            Toast.makeText(this, "Save ho gaya", Toast.LENGTH_SHORT).show()
-            refresh()
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(bg)
+            isFillViewport = true
         }
 
-        root.label("2) Permissions", true)
-        root.btn("Basic permissions allow karo") {
-            val p = mutableListOf(
-                Manifest.permission.RECORD_AUDIO, Manifest.permission.CALL_PHONE,
-                Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.READ_PHONE_STATE,
-                Manifest.permission.READ_CALL_LOG, Manifest.permission.READ_CONTACTS, Manifest.permission.SEND_SMS,
-                Manifest.permission.READ_SMS
-            )
-            if (Build.VERSION.SDK_INT >= 33) p.add(Manifest.permission.POST_NOTIFICATIONS)
-            ActivityCompat.requestPermissions(this, p.toTypedArray(), 1)
-        }
-        root.btn("Notification access on karo") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-        root.btn("Accessibility (screen control) on karo") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        root.btn("Display over other apps allow karo") {
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-        }
-        root.btn("Battery optimization hatao") {
-            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(30))
         }
 
-        root.label("3) JARVIS chalao", true)
-        root.btn("Start JARVIS (Hey Jarvis sunna shuru)") {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                Toast.makeText(this, "Pehle Basic permissions allow karo", Toast.LENGTH_LONG).show()
-            } else {
-                Prefs.set(this, "enabled", "1")
-                ContextCompat.startForegroundService(this, Intent(this, JarvisService::class.java))
-                Handler(Looper.getMainLooper()).postDelayed({ refresh() }, 1500)
-            }
-        }
-        root.btn("Stop JARVIS (mic band)") {
-            startService(Intent(this, JarvisService::class.java).setAction(JarvisService.ACTION_STOP))
-            Handler(Looper.getMainLooper()).postDelayed({ refresh() }, 1000)
-        }
-        val langBtn = Button(this).apply { isAllCaps = false }
-        fun langLabel() { langBtn.text = "Bolne ki bhasha: " + (Prefs.get(this, "lang").ifBlank { "hi-IN" }) + " (tap karke badlo)" }
-        langBtn.setOnClickListener {
-            val cur = Prefs.get(this, "lang").ifBlank { "hi-IN" }
-            Prefs.set(this, "lang", if (cur == "hi-IN") "en-IN" else "hi-IN"); langLabel()
-        }
-        langLabel(); root.addView(langBtn)
+        scroll.addView(root)
+        setContentView(scroll)
 
-        root.label("4) Text se test (bina voice)", true)
-        val input = root.field("Yahan command likho, jaise: flashlight on", false)
-        root.btn("Bhejo") {
-            val txt = input.text.toString().trim()
-            if (txt.isNotEmpty()) {
-                out.text = "..."
-                Thread { val r = router.process(txt); runOnUiThread { out.text = r } }.start()
-            }
+        homeScreen = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
         }
-        out = root.label("")
 
-        root.label("5) Privacy", true)
-        root.btn("Saari memory delete karo") {
-            Memory.get(this).clearAll(); NotifStore.clear()
-            Toast.makeText(this, "Memory delete ho gayi", Toast.LENGTH_SHORT).show()
+        settingsScreen = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
         }
+
+        root.addView(homeScreen)
+        root.addView(settingsScreen)
+
+        buildHome()
+        buildSettings()
         refresh()
     }
 
-    override fun onResume() { super.onResume(); refresh() }
+    private fun buildHome() {
+
+        label(
+            homeScreen,
+            "J.A.R.V.I.S",
+            30f,
+            cyan,
+            true
+        ).gravity = Gravity.CENTER
+
+        label(
+            homeScreen,
+            "PERSONAL AI ASSISTANT",
+            11f,
+            hintColor,
+            true
+        ).gravity = Gravity.CENTER
+
+        label(
+            homeScreen,
+            "Creator: ${Identity.CREATOR}",
+            13f,
+            hintColor
+        ).gravity = Gravity.CENTER
+
+        val orb = ArcReactorView(this)
+        orb.setOnClickListener { toggleJarvis() }
+
+        val orbLp = LinearLayout.LayoutParams(
+            dp(230),
+            dp(230)
+        )
+        orbLp.gravity = Gravity.CENTER
+        orbLp.setMargins(0, dp(22), 0, dp(12))
+        homeScreen.addView(orb, orbLp)
+
+        label(
+            homeScreen,
+            "TAP THE CORE TO START / STOP",
+            11f,
+            cyan,
+            true
+        ).gravity = Gravity.CENTER
+
+        val statusPanel = panel()
+        label(statusPanel, "SYSTEM STATUS", 17f, cyan, true)
+
+        status = label(
+            statusPanel,
+            "Loading system status...",
+            13f,
+            white
+        )
+
+        homeScreen.addView(statusPanel)
+
+        val commandPanel = panel()
+        label(commandPanel, "COMMAND CONSOLE", 17f, cyan, true)
+
+        val input = field(
+            commandPanel,
+            "Type command: flashlight on",
+            false
+        )
+
+        actionButton(commandPanel, "EXECUTE COMMAND") {
+            val txt = input.text.toString().trim()
+
+            if (txt.isNotEmpty()) {
+                out.text = "Processing command..."
+                Thread {
+                    val result = router.process(txt)
+                    runOnUiThread {
+                        out.text = result
+                    }
+                }.start()
+            }
+        }
+
+        out = label(
+            commandPanel,
+            "Command response will appear here.",
+            13f,
+            hintColor
+        )
+
+        homeScreen.addView(commandPanel)
+
+        val langPanel = panel()
+        label(langPanel, "VOICE LANGUAGE", 16f, cyan, true)
+
+        val langBtn = Button(this).apply {
+            isAllCaps = false
+            setTextColor(white)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#183550"))
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), cyan)
+            }
+        }
+
+        fun updateLanguage() {
+            val language = Prefs.get(this, "lang")
+                .ifBlank { "hi-IN" }
+            langBtn.text = if (language == "hi-IN") {
+                "Hindi (India)  •  Tap to change"
+            } else {
+                "English (India)  •  Tap to change"
+            }
+        }
+
+        langBtn.setOnClickListener {
+            val current = Prefs.get(this, "lang")
+                .ifBlank { "hi-IN" }
+
+            Prefs.set(
+                this,
+                "lang",
+                if (current == "hi-IN") "en-IN" else "hi-IN"
+            )
+            updateLanguage()
+        }
+
+        updateLanguage()
+        langPanel.addView(langBtn)
+        homeScreen.addView(langPanel)
+
+        actionButton(homeScreen, "⚙  OPEN SETTINGS") {
+            homeScreen.visibility = View.GONE
+            settingsScreen.visibility = View.VISIBLE
+            refresh()
+        }
+    }
+
+    private fun buildSettings() {
+
+        label(
+            settingsScreen,
+            "SYSTEM SETTINGS",
+            25f,
+            cyan,
+            true
+        )
+
+        actionButton(settingsScreen, "← BACK TO HOME") {
+            settingsScreen.visibility = View.GONE
+            homeScreen.visibility = View.VISIBLE
+            refresh()
+        }
+
+        val keyPanel = panel()
+        label(keyPanel, "API CONFIGURATION", 17f, cyan, true)
+
+        val gemini = field(
+            keyPanel,
+            "Gemini API key",
+            true
+        )
+
+        val pico = field(
+            keyPanel,
+            "Picovoice AccessKey",
+            true
+        )
+
+        val vip = field(
+            keyPanel,
+            "Important keywords: boss, client, urgent",
+            false
+        )
+
+        actionButton(keyPanel, "SAVE API KEYS") {
+            listOf(
+                "claude_key" to gemini,
+                "porcupine_key" to pico,
+                "vip" to vip
+            ).forEach { (key, edit) ->
+                val value = edit.text.toString().trim()
+                if (value.isNotEmpty()) {
+                    Prefs.set(this, key, value)
+                }
+                edit.setText("")
+            }
+
+            Toast.makeText(
+                this,
+                "Settings saved",
+                Toast.LENGTH_SHORT
+            ).show()
+
+            refresh()
+        }
+
+        settingsScreen.addView(keyPanel)
+
+        val permissionPanel = panel()
+        label(permissionPanel, "PERMISSIONS", 17f, cyan, true)
+
+        actionButton(permissionPanel, "ALLOW BASIC PERMISSIONS") {
+            val permissions = mutableListOf(
+                Manifest.permission.RECORD_AUDIO,
+                Manifest.permission.CALL_PHONE,
+                Manifest.permission.ANSWER_PHONE_CALLS,
+                Manifest.permission.READ_PHONE_STATE,
+                Manifest.permission.READ_CALL_LOG,
+                Manifest.permission.READ_CONTACTS,
+                Manifest.permission.SEND_SMS,
+                Manifest.permission.READ_SMS
+            )
+
+            if (Build.VERSION.SDK_INT >= 33) {
+                permissions.add(
+                    Manifest.permission.POST_NOTIFICATIONS
+                )
+            }
+
+            ActivityCompat.requestPermissions(
+                this,
+                permissions.toTypedArray(),
+                1
+            )
+        }
+
+        actionButton(permissionPanel, "NOTIFICATION ACCESS") {
+            startActivity(
+                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+            )
+        }
+
+        actionButton(permissionPanel, "ACCESSIBILITY / SCREEN CONTROL") {
+            startActivity(
+                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            )
+        }
+
+        actionButton(permissionPanel, "DISPLAY OVER OTHER APPS") {
+            startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")
+                )
+            )
+        }
+
+        actionButton(permissionPanel, "BATTERY OPTIMIZATION") {
+            startActivity(
+                Intent(
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:$packageName")
+                )
+            )
+        }
+
+        settingsScreen.addView(permissionPanel)
+
+        val privacyPanel = panel()
+        label(privacyPanel, "PRIVACY", 17f, cyan, true)
+
+        actionButton(privacyPanel, "DELETE ALL JARVIS MEMORY") {
+            Memory.get(this).clearAll()
+            NotifStore.clear()
+
+            Toast.makeText(
+                this,
+                "Memory deleted",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        settingsScreen.addView(privacyPanel)
+    }
+
+    private fun toggleJarvis() {
+        if (JarvisService.status.contains("RUNNING", true)) {
+            startService(
+                Intent(this, JarvisService::class.java)
+                    .setAction(JarvisService.ACTION_STOP)
+            )
+            Prefs.set(this, "enabled", "0")
+        } else {
+            if (
+                ContextCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.RECORD_AUDIO
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                Toast.makeText(
+                    this,
+                    "Allow microphone permission in Settings first",
+                    Toast.LENGTH_LONG
+                ).show()
+                return
+            }
+
+            Prefs.set(this, "enabled", "1")
+
+            ContextCompat.startForegroundService(
+                this,
+                Intent(this, JarvisService::class.java)
+            )
+        }
+
+        Handler(Looper.getMainLooper()).postDelayed(
+            { refresh() },
+            1200
+        )
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refresh()
+    }
 
     private fun refresh() {
+        if (!::status.isInitialized) return
+
         val pm = getSystemService(POWER_SERVICE) as PowerManager
-        fun yn(b: Boolean) = if (b) "OK" else "NAHI"
+
+        fun yn(value: Boolean) =
+            if (value) "✓ READY" else "✗ NOT READY"
+
         status.text = """
 Service: ${JarvisService.status}
-Gemini key: ${yn(Prefs.get(this, "claude_key").isNotBlank())}   Picovoice key: ${yn(Prefs.get(this, "porcupine_key").isNotBlank())}
-Mic permission: ${yn(ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)}
-Notification access: ${yn(JarvisNotificationListener.connected)}
+Gemini API: ${yn(Prefs.get(this, "claude_key").isNotBlank())}
+Picovoice: ${yn(Prefs.get(this, "porcupine_key").isNotBlank())}
+Microphone: ${yn(ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)}
+Notifications: ${yn(JarvisNotificationListener.connected)}
 Accessibility: ${yn(JarvisAccessibilityService.instance != null)}
-Display over apps: ${yn(Settings.canDrawOverlays(this))}
-Battery unrestricted: ${yn(pm.isIgnoringBatteryOptimizations(packageName))}
-""".trim()
+Overlay: ${yn(Settings.canDrawOverlays(this))}
+Battery: ${yn(pm.isIgnoringBatteryOptimizations(packageName))}
+        """.trimIndent()
+    }
+}
+
+class ArcReactorView(context: android.content.Context) :
+    View(context) {
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+
+        val cx = width / 2f
+        val cy = height / 2f
+        val radius = minOf(cx, cy) - 12f
+
+        paint.style = Paint.Style.FILL
+        paint.shader = RadialGradient(
+            cx,
+            cy,
+            radius,
+            intArrayOf(
+                Color.WHITE,
+                Color.parseColor("#38D9FF"),
+                Color.parseColor("#12618A"),
+                Color.parseColor("#07111F")
+            ),
+            null,
+            Shader.TileMode.CLAMP
+        )
+
+        canvas.drawCircle(cx, cy, radius, paint)
+        paint.shader = null
+
+        paint.color = Color.parseColor("#38D9FF")
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 4f
+        canvas.drawCircle(cx, cy, radius * 0.78f, paint)
+
+        paint.strokeWidth = 2f
+        canvas.drawCircle(cx, cy, radius * 0.57f, paint)
+
+        for (i in 0 until 8) {
+            canvas.save()
+            canvas.rotate(i * 45f, cx, cy)
+            paint.strokeWidth = 4f
+            canvas.drawLine(
+                cx,
+                cy - radius * 0.58f,
+                cx,
+                cy - radius * 0.78f,
+                paint
+            )
+            canvas.restore()
+        }
+
+        paint.style = Paint.Style.FILL
+        paint.color = Color.WHITE
+        paint.textAlign = Paint.Align.CENTER
+        paint.typeface = Typeface.create(
+            Typeface.DEFAULT,
+            Typeface.BOLD
+        )
+        paint.textSize = radius * 0.22f
+
+        canvas.drawText(
+            "JARVIS",
+            cx,
+            cy + radius * 0.08f,
+            paint
+        )
+
+        paint.textSize = radius * 0.10f
+        paint.color = Color.parseColor("#07111F")
+
+        canvas.drawText(
+            "CORE",
+            cx,
+            cy + radius * 0.28f,
+            paint
+        )
     }
 }
