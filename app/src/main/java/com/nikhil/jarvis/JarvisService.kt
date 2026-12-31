@@ -30,6 +30,9 @@ class JarvisService : Service() {
         const val ACTION_STOP = "com.nikhil.jarvis.STOP"
         const val CHANNEL = "jarvis_service"
 
+        // false = bolte waqt tok nahi sakte (stable). true = earphone ke saath beech mein "Jarvis" bolke rok sakte ho.
+        const val BARGE_IN = false
+
         fun ensureChannel(ctx: Context) {
             val nm = ctx.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "JARVIS", NotificationManager.IMPORTANCE_LOW))
@@ -111,7 +114,10 @@ class JarvisService : Service() {
 
     private fun handleWake() {
         if (stopping) return
-        if (speaking) { interrupt(); return }
+        if (speaking) {
+            if (BARGE_IN) interrupt()
+            return
+        }
         if (busy) return
         busy = true
         wake.stop()
@@ -137,20 +143,19 @@ class JarvisService : Service() {
             }
             scope.launch {
                 val reply = router.process(text)
-                main.post { speakWithBargeIn(reply, round) }
+                main.post { speakReply(reply, round) }
             }
         }
     }
 
-    /** Bolte waqt wake word (Vosk) chalu rakhta hai, taaki beech mein tok sako. */
-    private fun speakWithBargeIn(text: String, round: Int) {
+    private fun speakReply(text: String, round: Int) {
         val gen = ++speakGen
         speaking = true
-        wake.start()
+        if (BARGE_IN) wake.start()
         speech.speak(text) {
             if (gen == speakGen) {
                 speaking = false
-                wake.stop()
+                if (BARGE_IN) wake.stop()
                 main.postDelayed({
                     if (gen == speakGen) afterReply(round)
                 }, 250)
