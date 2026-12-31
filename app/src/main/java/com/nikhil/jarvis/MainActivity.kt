@@ -487,6 +487,49 @@ class MainActivity : AppCompatActivity() {
 
         homeScreen.addView(commandPanel)
 
+        // =====================================
+        // JARVIS VISION INTELLIGENCE MODULE
+        // =====================================
+
+        val visionPanel = panel()
+
+        sectionTitle(
+            visionPanel,
+            "VISION INTELLIGENCE",
+            "AI POWERED CAMERA & IMAGE ANALYSIS"
+        )
+
+        label(
+            visionPanel,
+            "SEE • UNDERSTAND • ANALYZE",
+            12f,
+            white,
+            true
+        )
+
+        actionButton(
+            visionPanel,
+            "◈  LAUNCH VISION AI"
+        ) {
+            try {
+                startActivity(
+                    Intent(this, VisionActivity::class.java)
+                )
+            } catch (e: Exception) {
+                Toast.makeText(
+                    this,
+                    "Vision AI could not be opened: ${e.message}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+
+        homeScreen.addView(visionPanel)
+
+        // =====================================
+        // END VISION INTELLIGENCE MODULE
+        // =====================================
+
         val langPanel = panel()
 
         sectionTitle(
