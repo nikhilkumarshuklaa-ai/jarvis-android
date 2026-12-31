@@ -14,14 +14,49 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
 
+data class VisionEditResult(
+    val bitmap: Bitmap?,
+    val message: String
+)
+
 object VisionBrain {
 
-    private const val MODEL = "gemini-3.1-flash-lite"
+    private const val ANALYSIS_MODEL = "gemini-3.1-flash-lite"
+    private const val EDIT_MODEL = "gemini-3.1-flash-image"
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(25, TimeUnit.SECONDS)
-        .readTimeout(100, TimeUnit.SECONDS)
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(180, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
         .build()
+
+    private fun apiKey(context: Context): String {
+        return Prefs.get(context, "claude_key")
+    }
+
+    private fun getImageBytes(
+        context: Context,
+        uri: Uri?,
+        bitmap: Bitmap?
+    ): ByteArray? {
+        return try {
+            when {
+                uri != null -> {
+                    val input = context.contentResolver.openInputStream(uri)
+                        ?: return null
+                    input.use {
+                        val image = BitmapFactory.decodeStream(it)
+                            ?: return null
+                        compressImage(image)
+                    }
+                }
+                bitmap != null -> compressImage(bitmap)
+                else -> null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     fun analyze(
         context: Context,
@@ -30,46 +65,29 @@ object VisionBrain {
         question: String
     ): String {
 
-        val apiKey = Prefs.get(context, "claude_key")
-        if (apiKey.isBlank()) {
-            return "Gemini API key is missing. Open JARVIS Settings and save your API key first."
-        }
+        val key = apiKey(context)
+        if (key.isBlank()) return "Gemini API key missing. Please check JARVIS Settings."
 
-        val imageBytes = when {
-            uri != null -> {
-                val input = context.contentResolver.openInputStream(uri)
-                    ?: return "Could not open the selected photo."
-                input.use {
-                    val original = BitmapFactory.decodeStream(it)
-                        ?: return "Could not read this image."
-                    compressImage(original)
-                }
-            }
-            bitmap != null -> compressImage(bitmap)
-            else -> return "No photo selected."
-        }
-
-        val encodedImage = Base64.encodeToString(imageBytes, Base64.NO_WRAP)
+        val bytes = getImageBytes(context, uri, bitmap)
+            ?: return "Could not read the selected image."
 
         val parts = JSONArray()
             .put(
-                JSONObject().put(
-                    "text",
-                    """
-You are JARVIS Vision, a helpful visual AI assistant.
-Analyze only what is actually visible in the provided image.
-Be accurate, clear and honest. If something is uncertain, say so.
-Answer the user's question in the same language they used.
-User question: $question
-                    """.trimIndent()
-                )
+                JSONObject()
+                    .put("text", """
+                        You are JARVIS Vision.
+                        Analyze the supplied photograph accurately.
+                        Answer in the user's language.
+                        Do not invent details.
+                        User question: $question
+                    """.trimIndent())
             )
             .put(
                 JSONObject().put(
-                    "inline_data",
+                    "inlineData",
                     JSONObject()
-                        .put("mime_type", "image/jpeg")
-                        .put("data", encodedImage)
+                        .put("mimeType", "image/jpeg")
+                        .put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
                 )
             )
 
@@ -77,21 +95,186 @@ User question: $question
             .put(
                 "contents",
                 JSONArray().put(
-                    JSONObject()
-                        .put("role", "user")
-                        .put("parts", parts)
+                    JSONObject().put("parts", parts)
                 )
             )
             .put(
                 "generationConfig",
                 JSONObject()
                     .put("temperature", 0.4)
-                    .put("maxOutputTokens", 900)
+                    .put("maxOutputTokens", 1000)
             )
 
+        return sendRequest(
+            key,
+            ANALYSIS_MODEL,
+            body
+        ).let { response ->
+            if (response.startsWith("ERROR:")) {
+                response.removePrefix("ERROR:")
+            } else {
+                try {
+                    val json = JSONObject(response)
+                    val output = json.optJSONArray("candidates")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("content")
+                        ?.optJSONArray("parts")
+
+                    val answer = StringBuilder()
+                    if (output != null) {
+                        for (i in 0 until output.length()) {
+                            answer.append(
+                                output.optJSONObject(i)
+                                    ?.optString("text", "").orEmpty()
+                            )
+                        }
+                    }
+                    answer.toString().ifBlank {
+                        "JARVIS could not read the response."
+                    }
+                } catch (_: Exception) {
+                    "Could not understand the AI response."
+                }
+            }
+        }
+    }
+
+    fun editImage(
+        context: Context,
+        uri: Uri?,
+        bitmap: Bitmap?,
+        instruction: String
+    ): VisionEditResult {
+
+        val key = apiKey(context)
+        if (key.isBlank()) {
+            return VisionEditResult(
+                null,
+                "Gemini API key missing. Check JARVIS Settings."
+            )
+        }
+
+        val bytes = getImageBytes(context, uri, bitmap)
+            ?: return VisionEditResult(null, "Could not read the selected photo.")
+
+        val prompt = """
+            Edit the supplied original photograph according to this instruction:
+
+            "$instruction"
+
+            IMPORTANT:
+            - Return an actual edited image, not just a written description.
+            - Preserve the original person's identity and recognizable facial features.
+            - Keep all parts unchanged unless the user specifically requests a change.
+            - Make the requested edit look realistic and natural.
+            - Preserve original composition and image quality where possible.
+            - Do not add unnecessary objects, text, logos or watermarks.
+        """.trimIndent()
+
+        val parts = JSONArray()
+            .put(
+                JSONObject().put(
+                    "inlineData",
+                    JSONObject()
+                        .put("mimeType", "image/jpeg")
+                        .put("data", Base64.encodeToString(bytes, Base64.NO_WRAP))
+                )
+            )
+            .put(JSONObject().put("text", prompt))
+
+        val body = JSONObject()
+            .put(
+                "contents",
+                JSONArray().put(
+                    JSONObject().put("parts", parts)
+                )
+            )
+            .put(
+                "generationConfig",
+                JSONObject()
+                    .put("responseModalities", JSONArray()
+                        .put("TEXT")
+                        .put("IMAGE"))
+                    .put("temperature", 0.4)
+            )
+
+        val raw = sendRequest(key, EDIT_MODEL, body)
+
+        if (raw.startsWith("ERROR:")) {
+            return VisionEditResult(null, raw.removePrefix("ERROR:"))
+        }
+
+        return try {
+            val json = JSONObject(raw)
+            val candidates = json.optJSONArray("candidates")
+            val outputParts = candidates
+                ?.optJSONObject(0)
+                ?.optJSONObject("content")
+                ?.optJSONArray("parts")
+
+            var outputBitmap: Bitmap? = null
+            val text = StringBuilder()
+
+            if (outputParts != null) {
+                for (i in 0 until outputParts.length()) {
+                    val part = outputParts.optJSONObject(i) ?: continue
+
+                    text.append(part.optString("text", ""))
+
+                    val imageData = part.optJSONObject("inlineData")
+                        ?: part.optJSONObject("inline_data")
+
+                    val encoded = imageData?.optString("data").orEmpty()
+
+                    if (encoded.isNotBlank()) {
+                        val imageBytes = Base64.decode(
+                            encoded,
+                            Base64.DEFAULT
+                        )
+                        outputBitmap = BitmapFactory.decodeByteArray(
+                            imageBytes,
+                            0,
+                            imageBytes.size
+                        )
+                    }
+                }
+            }
+
+            if (outputBitmap == null) {
+                VisionEditResult(
+                    null,
+                    text.toString().ifBlank {
+                        "AI returned no edited image. Please try again."
+                    }
+                )
+            } else {
+                VisionEditResult(
+                    outputBitmap,
+                    text.toString().ifBlank {
+                        "Image editing completed successfully."
+                    }
+                )
+            }
+
+        } catch (e: Exception) {
+            VisionEditResult(
+                null,
+                "Could not process edited image: ${e.message}"
+            )
+        }
+    }
+
+    private fun sendRequest(
+        key: String,
+        model: String,
+        body: JSONObject
+    ): String {
+
         val request = Request.Builder()
-            .url("https://generativelanguage.googleapis.com/v1beta/models/$MODEL:generateContent")
-            .header("x-goog-api-key", apiKey)
+            .url(
+                "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
+            )
+            .header("x-goog-api-key", key)
             .post(
                 body.toString().toRequestBody(
                     "application/json".toMediaType()
@@ -105,37 +288,19 @@ User question: $question
 
                 if (!response.isSuccessful) {
                     val message = try {
-                        JSONObject(raw).getJSONObject("error")
-                            .optString("message", "Unknown API error")
+                        JSONObject(raw)
+                            .getJSONObject("error")
+                            .optString("message", raw.take(400))
                     } catch (_: Exception) {
-                        raw.take(300)
+                        raw.take(400)
                     }
-                    return "Gemini API error ${response.code}: $message"
-                }
-
-                val json = JSONObject(raw)
-                val candidates = json.optJSONArray("candidates")
-                val responseParts = candidates
-                    ?.optJSONObject(0)
-                    ?.optJSONObject("content")
-                    ?.optJSONArray("parts")
-
-                val answer = StringBuilder()
-                if (responseParts != null) {
-                    for (i in 0 until responseParts.length()) {
-                        answer.append(
-                            responseParts.optJSONObject(i)
-                                ?.optString("text", "").orEmpty()
-                        )
-                    }
-                }
-
-                answer.toString().trim().ifBlank {
-                    "I couldn't get a readable response. Please try again."
+                    "ERROR:Gemini API ${response.code}: $message"
+                } else {
+                    raw
                 }
             }
         } catch (e: Exception) {
-            "Connection failed: ${e.message ?: "Please check your internet."}"
+            "ERROR:Connection failed: ${e.message}"
         }
     }
 
@@ -144,7 +309,7 @@ User question: $question
         val largest = maxOf(source.width, source.height)
 
         val scaled = if (largest > maxSide) {
-            val ratio = maxSide.toFloat() / largest.toFloat()
+            val ratio = maxSide.toFloat() / largest
             Bitmap.createScaledBitmap(
                 source,
                 (source.width * ratio).toInt().coerceAtLeast(1),
@@ -156,7 +321,7 @@ User question: $question
         }
 
         val output = ByteArrayOutputStream()
-        scaled.compress(Bitmap.CompressFormat.JPEG, 85, output)
+        scaled.compress(Bitmap.CompressFormat.JPEG, 90, output)
 
         if (scaled !== source) scaled.recycle()
 
