@@ -8,6 +8,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.net.URI
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -18,7 +19,8 @@ object Brain {
 
     private val SEARCH_WORDS = listOf(
         "इंटरनेट", "सर्च", "पता करके", "पता करो", "सोर्स", "खबर", "न्यूज़", "ताज़ा",
-        "internet", "search", "source", "latest", "news"
+        "internet", "search", "source", "latest", "news",
+        "pata kar", "khabar", "samachar", "taaza"
     )
 
     private val client = OkHttpClient.Builder()
@@ -49,7 +51,7 @@ LANGUAGE: If he speaks Hindi or Hinglish, reply ONLY in Hindi written in Devanag
 VOICE STYLE: Your replies are spoken aloud. Use short natural sentences. No markdown, no bullet symbols, no emojis, no URLs. Keep most answers under 4 sentences unless he asks for detail.
 PERSONALITY: Warm, witty, a real friend. Joke and tease playfully, notice his mood and motivate him when low, but turn serious when the topic is serious. Give honest suggestions and respectfully disagree when he is wrong; never just agree with everything.
 ANALYSIS: When given data or a problem, think step by step, check calculations, point out possible mistakes, explain reasoning simply, then give a clear recommendation.
-SEARCH: When you use internet search, say the source names aloud briefly (for example एनडीटीवी के मुताबिक), never URLs. If search finds nothing reliable, say so honestly.
+SEARCH: Sometimes his message ends with a block called INTERNET SEARCH RESULTS. Use only those results for facts, and say the source names aloud briefly (for example एनडीटीवी के मुताबिक), never URLs. If the block says the search failed or found nothing, tell him honestly that you could not search, and then answer from your own knowledge while saying it may be outdated.
 HONESTY: You cannot press buttons or send anything yourself in this reply. Never claim you performed a phone action unless the app told you so. If unsure, say so.
 SAFETY: For money, OTP, banking, calls or messages, remind him to confirm before any risky action.
 
@@ -63,6 +65,57 @@ COMMANDS HE USES MOST: $stats
 """.trimIndent()
     }
 
+    private fun sourceName(url: String): String {
+        return try {
+            (URI(url).host ?: url).removePrefix("www.")
+        } catch (e: Exception) {
+            url.take(40)
+        }
+    }
+
+    // Tavily se search. Fail hone par null lautata hai.
+    private fun tavilySearch(key: String, query: String): String? {
+        return try {
+            val body = JSONObject()
+                .put("query", query.take(300))
+                .put("max_results", 3)
+                .put("search_depth", "basic")
+
+            val req = Request.Builder()
+                .url("https://api.tavily.com/search")
+                .header("Authorization", "Bearer $key")
+                .post(
+                    body.toString().toRequestBody(
+                        "application/json".toMediaType()
+                    )
+                )
+                .build()
+
+            client.newCall(req).execute().use { r ->
+                val s = r.body?.string() ?: ""
+                if (!r.isSuccessful) return null
+
+                val results = JSONObject(s).optJSONArray("results")
+                    ?: return null
+                if (results.length() == 0) return null
+
+                val sb = StringBuilder()
+                for (i in 0 until results.length()) {
+                    val item = results.optJSONObject(i) ?: continue
+                    val url = item.optString("url", "")
+                    val title = item.optString("title", "")
+                    val content = item.optString("content", "").take(250)
+                    sb.append("Source: ").append(sourceName(url)).append("\n")
+                    sb.append("Title: ").append(title).append("\n")
+                    sb.append("Content: ").append(content).append("\n\n")
+                }
+                sb.toString().trim()
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     fun ask(ctx: Context, userText: String, research: Boolean = false): String {
         val key = Prefs.get(ctx, "claude_key")
         if (key.isBlank()) {
@@ -72,6 +125,22 @@ COMMANDS HE USES MOST: $stats
         val needSearch = research ||
             SEARCH_WORDS.any { userText.contains(it, ignoreCase = true) }
 
+        // Search ka context (sirf is ek message ke liye, history me save nahi hoga)
+        var searchBlock = ""
+        if (needSearch) {
+            val tKey = Prefs.get(ctx, "tavily_key")
+            searchBlock = if (tKey.isBlank()) {
+                "INTERNET SEARCH RESULTS:\n(Search failed: Tavily key is not set in app settings.)"
+            } else {
+                val found = tavilySearch(tKey, userText)
+                if (found == null) {
+                    "INTERNET SEARCH RESULTS:\n(Search failed or found nothing.)"
+                } else {
+                    "INTERNET SEARCH RESULTS:\n$found"
+                }
+            }
+        }
+
         val msgs = JSONArray()
 
         synchronized(history) {
@@ -80,12 +149,18 @@ COMMANDS HE USES MOST: $stats
             while (history.isNotEmpty() && history[0].first != "user") {
                 history.removeAt(0)
             }
-            history.forEach { (role, text) ->
+            history.forEachIndexed { index, (role, text) ->
                 val geminiRole = if (role == "assistant") "model" else "user"
+                val isLast = index == history.size - 1
+                val finalText = if (isLast && searchBlock.isNotEmpty()) {
+                    text + "\n\n" + searchBlock
+                } else {
+                    text
+                }
                 msgs.put(
                     JSONObject()
                         .put("role", geminiRole)
-                        .put("parts", JSONArray().put(JSONObject().put("text", text)))
+                        .put("parts", JSONArray().put(JSONObject().put("text", finalText)))
                 )
             }
         }
@@ -109,16 +184,9 @@ COMMANDS HE USES MOST: $stats
                 .put(
                     "generationConfig",
                     JSONObject()
-                        .put("maxOutputTokens", if (needSearch) 1200 else 600)
+                        .put("maxOutputTokens", if (needSearch) 800 else 600)
                         .put("temperature", 0.7)
                 )
-
-            if (needSearch) {
-                body.put(
-                    "tools",
-                    JSONArray().put(JSONObject().put("google_search", JSONObject()))
-                )
-            }
 
             val req = Request.Builder()
                 .url("https://generativelanguage.googleapis.com/v1beta/models/$DEFAULT_MODEL:generateContent")
