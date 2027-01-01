@@ -2,6 +2,7 @@
 package com.nikhil.jarvis
 
 import android.Manifest
+import android.app.Dialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Canvas
@@ -28,7 +29,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AlertDialog
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.google.firebase.auth.FirebaseAuth
@@ -727,9 +727,7 @@ class MainActivity : AppCompatActivity() {
 
         settingsScreen.addView(privacyPanel)
 
-        // =====================================
-        // ACCOUNT SECURITY & LOGOUT
-        // =====================================
+        // ACCOUNT SECURITY
 
         val accountPanel = panel()
 
@@ -751,41 +749,158 @@ class MainActivity : AppCompatActivity() {
         }
 
         settingsScreen.addView(accountPanel)
-
-        // =====================================
-        // END ACCOUNT SECURITY
-        // =====================================
     }
 
     // =====================================
-    // SECURE LOGOUT FUNCTION
+    // PREMIUM MATTE BLACK LOGOUT DIALOG
     // =====================================
 
     private fun logoutUser() {
 
-        AlertDialog.Builder(this)
-            .setTitle("SECURE LOGOUT")
-            .setMessage(
-                "Are you sure you want to logout from JARVIS?"
+        val dialog = Dialog(this)
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(22), dp(24), dp(22))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#111820"))
+                cornerRadius = dp(22).toFloat()
+                setStroke(dp(1), Color.parseColor("#65717D"))
+            }
+        }
+
+        // HEADER
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val icon = TextView(this).apply {
+            text = "⇥"
+            textSize = 30f
+            setTextColor(Color.parseColor("#DCE3EA"))
+            gravity = Gravity.CENTER
+        }
+
+        header.addView(
+            icon,
+            LinearLayout.LayoutParams(dp(48), dp(48))
+        )
+
+        val title = TextView(this).apply {
+            text = "Logout"
+            textSize = 23f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            setPadding(dp(12), 0, 0, 0)
+        }
+
+        header.addView(
+            title,
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+
+        val close = TextView(this).apply {
+            text = "✕"
+            textSize = 19f
+            setTextColor(Color.parseColor("#AAB4BE"))
+            gravity = Gravity.CENTER
+            background = rounded(
+                Color.parseColor("#202832"),
+                Color.parseColor("#46515D"),
+                12
             )
-            .setNegativeButton("CANCEL", null)
-            .setPositiveButton("LOGOUT") { _, _ ->
+            setOnClickListener { dialog.dismiss() }
+        }
+
+        header.addView(
+            close,
+            LinearLayout.LayoutParams(dp(42), dp(42))
+        )
+
+        container.addView(header)
+
+        // DIVIDER
+
+        val divider = View(this).apply {
+            setBackgroundColor(Color.parseColor("#35414D"))
+        }
+
+        val dividerParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            dp(1)
+        )
+        dividerParams.setMargins(0, dp(18), 0, dp(16))
+        container.addView(divider, dividerParams)
+
+        // MESSAGE
+
+        val message = TextView(this).apply {
+            text = "Are you sure you want to logout from your JARVIS account?"
+            textSize = 15f
+            setTextColor(Color.parseColor("#C5CDD5"))
+            gravity = Gravity.CENTER_VERTICAL
+            setLineSpacing(dp(5).toFloat(), 1f)
+        }
+
+        container.addView(message)
+
+        // BUTTONS
+
+        val buttons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+
+        val cancel = Button(this).apply {
+            text = "Cancel"
+            isAllCaps = false
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            background = rounded(
+                Color.parseColor("#202832"),
+                Color.parseColor("#65717D"),
+                12
+            )
+            setOnClickListener {
+                dialog.dismiss()
+            }
+        }
+
+        val logout = Button(this).apply {
+            text = "Logout"
+            isAllCaps = false
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#101820"))
+            background = rounded(
+                Color.parseColor("#DCE3EA"),
+                Color.parseColor("#FFFFFF"),
+                12
+            )
+
+            setOnClickListener {
+
+                dialog.dismiss()
 
                 try {
                     startService(
-                        Intent(this, JarvisService::class.java)
-                            .setAction(JarvisService.ACTION_STOP)
+                        Intent(
+                            this@MainActivity,
+                            JarvisService::class.java
+                        ).setAction(JarvisService.ACTION_STOP)
                     )
                 } catch (e: Exception) {
                     e.printStackTrace()
                 }
 
-                Prefs.set(this, "enabled", "0")
+                Prefs.set(this@MainActivity, "enabled", "0")
 
                 FirebaseAuth.getInstance().signOut()
 
                 val loginIntent = Intent(
-                    this,
+                    this@MainActivity,
                     LoginActivity::class.java
                 ).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -795,11 +910,49 @@ class MainActivity : AppCompatActivity() {
                 startActivity(loginIntent)
                 finish()
             }
-            .show()
+        }
+
+        val cancelParams = LinearLayout.LayoutParams(
+            0,
+            dp(50),
+            1f
+        ).apply {
+            setMargins(dp(4), dp(20), dp(4), 0)
+        }
+
+        val logoutParams = LinearLayout.LayoutParams(
+            0,
+            dp(50),
+            1f
+        ).apply {
+            setMargins(dp(4), dp(20), dp(4), 0)
+        }
+
+        buttons.addView(cancel, cancelParams)
+        buttons.addView(logout, logoutParams)
+
+        container.addView(buttons)
+
+        dialog.setContentView(container)
+        dialog.setCancelable(true)
+
+        dialog.window?.apply {
+            setBackgroundDrawableResource(
+                android.R.color.transparent
+            )
+            setDimAmount(0.75f)
+        }
+
+        dialog.show()
+
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.88f).toInt(),
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
     }
 
     // =====================================
-    // END SECURE LOGOUT FUNCTION
+    // END PREMIUM LOGOUT DIALOG
     // =====================================
 
     private fun toggleJarvis() {
