@@ -635,6 +635,12 @@ class MainActivity : AppCompatActivity() {
             true
         )
 
+        val tavily = field(
+            keyPanel,
+            "Tavily API key (internet search)",
+            true
+        )
+
         val vip = field(
             keyPanel,
             "Important keywords: boss, client, urgent",
@@ -646,6 +652,7 @@ class MainActivity : AppCompatActivity() {
             listOf(
                 "claude_key" to gemini,
                 "porcupine_key" to pico,
+                "tavily_key" to tavily,
                 "vip" to vip
             ).forEach { (key, edit) ->
 
@@ -837,6 +844,7 @@ class MainActivity : AppCompatActivity() {
 SERVICE: ${JarvisService.status}
 GEMINI API: ${yn(Prefs.get(this, "claude_key").isNotBlank())}
 PICOVOICE: ${yn(Prefs.get(this, "porcupine_key").isNotBlank())}
+TAVILY SEARCH: ${yn(Prefs.get(this, "tavily_key").isNotBlank())}
 MICROPHONE: ${yn(ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)}
 NOTIFICATIONS: ${yn(JarvisNotificationListener.connected)}
 ACCESSIBILITY: ${yn(JarvisAccessibilityService.instance != null)}
