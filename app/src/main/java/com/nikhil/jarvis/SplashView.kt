@@ -324,4 +324,52 @@ class SplashView(
             canvas.drawRoundRect(rect, bh / 2f, bh / 2f, paint)
             text(
                 canvas, "ACCESS GRANTED", cx, by + w * 0.013f, w * 0.036f,
-                withAlpha(goldBright, fl), 0.
+                withAlpha(goldBright, fl), 0.3f, true, mono
+            )
+        }
+
+        // credit
+        text(
+            canvas, "DEVELOPED BY NIKHIL SHUKLA", cx, h * 0.955f, w * 0.024f,
+            withAlpha(goldDim, fade), 0.3f, true, mono
+        )
+
+        // sunehri roshni poori screen par fail jaati hai
+        if (tapped && e > 1.2f) {
+            val f = ramp(e, 1.2f, 0.8f)
+            paint.style = Paint.Style.FILL
+            paint.color = goldBright
+            canvas.drawCircle(cx, cy, f * f * maxR, paint)
+        }
+
+        // sab khatam: dheere se gayab, neeche se app dikhega
+        if (tapped && e > 2.0f && !fading) {
+            fading = true
+            animate().alpha(0f).setDuration(350).withEndAction {
+                onEnter(this)
+            }.start()
+        }
+
+        postInvalidateOnAnimation()
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.action == MotionEvent.ACTION_UP && !tapped) {
+            val t = (SystemClock.uptimeMillis() - startMs) / 1000f
+            if (t > 1.5f) {
+                tapped = true
+                tapMs = SystemClock.uptimeMillis()
+                powerUpSound()
+                postDelayed({
+                    if (ttsReady) {
+                        tts?.speak(
+                            "Access granted. All systems online. Jarvis is ready.",
+                            TextToSpeech.QUEUE_FLUSH, null, "splash"
+                        )
+                    }
+                }, 500)
+            }
+        }
+        return true
+    }
+}
