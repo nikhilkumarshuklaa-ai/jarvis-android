@@ -3,15 +3,14 @@ package com.nikhil.jarvis
 
 import android.app.Activity
 import android.os.Bundle
-import android.content.Context
 import android.content.Intent
-import android.graphics.*
+import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.*
 import android.text.InputType
-import android.graphics.Typeface
 import com.google.firebase.auth.FirebaseAuth
 
 class LoginActivity : Activity() {
@@ -182,18 +181,26 @@ class LoginActivity : Activity() {
         panelParams.setMargins(0, dp(5), 0, dp(15))
         root.addView(panel, panelParams)
 
-        // LEFT ROBOT AREA
+        // LEFT: REAL ROBOT IMAGE
 
         val robotArea = FrameLayout(this).apply {
             background = rounded(
-                Color.rgb(3, 5, 10),
+                Color.BLACK,
                 Color.TRANSPARENT,
                 16
             )
+            clipToOutline = true
+        }
+
+        val robotImage = ImageView(this).apply {
+            setImageResource(R.drawable.jarvis_robot)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            contentDescription = "JARVIS futuristic robot"
+            adjustViewBounds = false
         }
 
         robotArea.addView(
-            RobotArtworkView(this),
+            robotImage,
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
@@ -396,13 +403,14 @@ class LoginActivity : Activity() {
         // CREATE ACCOUNT
 
         accountToggle = makeText(
-            "Create Account",
+            "Don't have an account? Create Account",
             9f,
             white,
             true
         )
 
         accountToggle.setPadding(0, dp(18), 0, dp(5))
+
         accountToggle.setOnClickListener {
             switchMode(!registerMode)
         }
@@ -475,6 +483,7 @@ class LoginActivity : Activity() {
         }
 
         loginButton.isEnabled = false
+
         loginButton.text = if (registerMode) {
             "CREATING ACCOUNT..."
         } else {
@@ -494,6 +503,7 @@ class LoginActivity : Activity() {
                 openDashboard()
             } else {
                 loginButton.isEnabled = true
+
                 loginButton.text = if (registerMode) {
                     "CREATE ACCOUNT"
                 } else {
@@ -515,176 +525,5 @@ class LoginActivity : Activity() {
 
     private fun toast(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-    }
-
-    // FUTURISTIC ROBOT ARTWORK DRAWN DIRECTLY IN KOTLIN
-
-    private class RobotArtworkView(context: Context) : View(context) {
-
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
-
-            val w = width.toFloat()
-            val h = height.toFloat()
-
-            canvas.save()
-            canvas.scale(w / 220f, h / 460f)
-
-            // Background glow
-
-            paint.shader = RadialGradient(
-                105f, 190f, 155f,
-                intArrayOf(
-                    Color.rgb(20, 50, 75),
-                    Color.rgb(5, 12, 25),
-                    Color.BLACK
-                ),
-                null,
-                Shader.TileMode.CLAMP
-            )
-
-            canvas.drawRect(0f, 0f, 220f, 460f, paint)
-            paint.shader = null
-
-            // Robot shoulders
-
-            paint.color = Color.rgb(20, 30, 48)
-            canvas.drawOval(
-                RectF(5f, 290f, 220f, 490f),
-                paint
-            )
-
-            paint.color = Color.rgb(40, 55, 75)
-            canvas.drawOval(
-                RectF(20f, 320f, 205f, 480f),
-                paint
-            )
-
-            // Neck
-
-            paint.color = Color.rgb(30, 40, 55)
-            canvas.drawRoundRect(
-                RectF(75f, 225f, 145f, 335f),
-                20f, 20f, paint
-            )
-
-            // Helmet outer shell
-
-            paint.shader = LinearGradient(
-                35f, 60f, 185f, 280f,
-                intArrayOf(
-                    Color.rgb(95, 120, 155),
-                    Color.rgb(15, 25, 42),
-                    Color.rgb(5, 8, 15)
-                ),
-                null,
-                Shader.TileMode.CLAMP
-            )
-
-            canvas.drawOval(
-                RectF(25f, 35f, 195f, 275f),
-                paint
-            )
-
-            paint.shader = null
-
-            // Helmet rim
-
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 5f
-            paint.color = Color.rgb(60, 190, 255)
-
-            canvas.drawArc(
-                RectF(30f, 40f, 190f, 270f),
-                190f, 180f, false, paint
-            )
-
-            // Face visor
-
-            paint.style = Paint.Style.FILL
-            paint.shader = LinearGradient(
-                45f, 100f, 170f, 250f,
-                intArrayOf(
-                    Color.rgb(20, 80, 120),
-                    Color.rgb(5, 10, 22),
-                    Color.rgb(35, 10, 35)
-                ),
-                null,
-                Shader.TileMode.CLAMP
-            )
-
-            canvas.drawRoundRect(
-                RectF(45f, 105f, 175f, 250f),
-                45f, 45f, paint
-            )
-
-            paint.shader = null
-
-            // Face light
-
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 3f
-            paint.color = Color.rgb(50, 210, 255)
-
-            canvas.drawLine(65f, 150f, 105f, 140f, paint)
-            canvas.drawLine(105f, 140f, 145f, 150f, paint)
-
-            paint.color = Color.rgb(170, 80, 255)
-            canvas.drawLine(70f, 190f, 145f, 190f, paint)
-
-            // Side ear unit
-
-            paint.style = Paint.Style.FILL
-            paint.color = Color.rgb(35, 55, 80)
-
-            canvas.drawCircle(37f, 170f, 28f, paint)
-
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 4f
-            paint.color = Color.rgb(70, 205, 255)
-
-            canvas.drawCircle(37f, 170f, 20f, paint)
-
-            // Armour highlights
-
-            paint.strokeWidth = 3f
-            paint.color = Color.rgb(190, 65, 255)
-
-            canvas.drawLine(25f, 315f, 80f, 385f, paint)
-
-            paint.color = Color.rgb(50, 190, 255)
-            canvas.drawLine(80f, 385f, 160f, 450f, paint)
-
-            paint.color = Color.rgb(255, 150, 50)
-            canvas.drawLine(145f, 285f, 190f, 365f, paint)
-
-            // Small light details
-
-            paint.style = Paint.Style.FILL
-            paint.color = Color.rgb(60, 220, 255)
-
-            canvas.drawCircle(100f, 205f, 4f, paint)
-            canvas.drawCircle(125f, 205f, 4f, paint)
-
-            // Robot label
-
-            paint.color = Color.WHITE
-            paint.textSize = 10f
-            paint.typeface = Typeface.create(
-                Typeface.DEFAULT,
-                Typeface.BOLD
-            )
-            paint.textAlign = Paint.Align.CENTER
-
-            canvas.drawText("J.A.R.V.I.S", 110f, 440f, paint)
-
-            paint.textSize = 6f
-            paint.color = Color.rgb(120, 190, 220)
-            canvas.drawText("NEURAL INTERFACE", 110f, 452f, paint)
-
-            canvas.restore()
-        }
     }
 }
