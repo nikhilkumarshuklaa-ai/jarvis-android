@@ -10,13 +10,9 @@ import android.graphics.Typeface
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
-import android.os.Handler
-import android.os.Looper
 import android.os.SystemClock
-import android.speech.tts.TextToSpeech
 import android.view.MotionEvent
 import android.view.View
-import java.util.Locale
 import kotlin.math.hypot
 import kotlin.math.sin
 
@@ -42,8 +38,8 @@ class SplashView(
     private var tapMs = 0L
     private var fading = false
 
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
+    // tap ke baad rings itne second me tez ghoom kar "lock" ho jaate hain
+    private val lockDur = 1.3f
 
     private var fxTicks: DashPathEffect? = null
     private var fxB: DashPathEffect? = null
@@ -68,32 +64,24 @@ class SplashView(
             Color.red(base), Color.green(base), Color.blue(base)
         )
 
+    // ring ka angle: tap se pehle dheere ghoomta hai,
+    // tap ke baad tez ghoom kar dheema hota hai aur 0 degree par ruk jaata hai
+    private fun ringAngle(v: Float, t: Float, e: Float, spins: Int): Float {
+        if (!tapped) return v * t
+        val tTap = (tapMs - startMs) / 1000f
+        val a0 = v * tTap
+        val a0m = ((a0 % 360f) + 360f) % 360f
+        val dir = if (v >= 0f) 1f else -1f
+        val extra = if (dir > 0f) (360f - a0m) % 360f else a0m
+        val total = spins * 360f + extra
+        val p = (e / lockDur).coerceIn(0f, 1f)
+        val ease = 1f - (1f - p) * (1f - p) * (1f - p)
+        return a0 + dir * total * ease
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         startMs = SystemClock.uptimeMillis()
-
-        // robot awaaz pehle se taiyaar rakho
-        tts = TextToSpeech(context) { st ->
-            if (st == TextToSpeech.SUCCESS) {
-                tts?.language = Locale.US
-                tts?.setPitch(0.5f)
-                tts?.setSpeechRate(0.8f)
-                ttsReady = true
-            }
-        }
-    }
-
-    override fun onDetachedFromWindow() {
-        super.onDetachedFromWindow()
-        val engine = tts
-        tts = null
-        if (engine != null) {
-            // bolna poora hone do, phir band karo
-            Handler(Looper.getMainLooper()).postDelayed(
-                { engine.shutdown() },
-                if (tapped) 7000L else 0L
-            )
-        }
     }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
@@ -123,20 +111,33 @@ class SplashView(
         )
     }
 
-    private fun powerUpSound() {
+    // sirf digital beep-beep
+    private fun beepSound() {
         Thread {
             try {
                 val sr = 22050
-                val n = (sr * 1.1f).toInt()
-                val buf = ShortArray(n)
-                var phase = 0.0
-                for (i in 0 until n) {
-                    val p = i / n.toFloat()
-                    val f = 180.0 + 1500.0 * p * p
-                    phase += 2.0 * Math.PI * f / sr
-                    val env = (if (p < 0.08f) p / 0.08f else 1f) * (1f - p * 0.6f)
-                    buf[i] = (sin(phase) * 9000 * env).toInt().toShort()
+                val total = (sr * 0.26f).toInt()
+                val buf = ShortArray(total)
+
+                fun addBeep(startSec: Float, freq: Double) {
+                    val s0 = (startSec * sr).toInt()
+                    val len = (0.075f * sr).toInt()
+                    val attack = (0.005f * sr).toInt()
+                    val release = (0.015f * sr).toInt()
+                    for (i in 0 until len) {
+                        val idx = s0 + i
+                        if (idx >= total) break
+                        val sq = if (sin(2.0 * Math.PI * freq * i / sr) >= 0) 1.0 else -1.0
+                        var env = 1.0
+                        if (i < attack) env = i / attack.toDouble()
+                        if (i > len - release) env = (len - i) / release.toDouble()
+                        buf[idx] = (sq * 0.18 * 32767 * env).toInt().toShort()
+                    }
                 }
+
+                addBeep(0f, 1500.0)
+                addBeep(0.13f, 2100.0)
+
                 val track = AudioTrack.Builder()
                     .setAudioAttributes(
                         AudioAttributes.Builder()
@@ -151,12 +152,12 @@ class SplashView(
                             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                             .build()
                     )
-                    .setBufferSizeInBytes(n * 2)
+                    .setBufferSizeInBytes(total * 2)
                     .setTransferMode(AudioTrack.MODE_STATIC)
                     .build()
-                track.write(buf, 0, n)
+                track.write(buf, 0, total)
                 track.play()
-                Thread.sleep(1300)
+                Thread.sleep(500)
                 track.release()
             } catch (e: Exception) {
             }
@@ -215,17 +216,24 @@ class SplashView(
         val sy = ((t * 0.2f) % 1f) * h
         canvas.drawLine(0f, sy, w, sy, paint)
 
-        // tap ke baad rings tez ghoomte hain
-        val boost = e * e * 240f
-        ring(canvas, cx, cy, radius, withAlpha(goldMid, fade * 0.8f), dp(5f), fxTicks, t * 9f + boost * 0.5f)
+        // rings: tap ke baad tez ghoom kar lock
+        ring(canvas, cx, cy, radius, withAlpha(goldMid, fade * 0.8f), dp(5f), fxTicks, ringAngle(9f, t, e, 2))
         ring(canvas, cx, cy, radius * 0.85f, withAlpha(goldDim, fade), dp(0.8f), null, 0f)
-        ring(canvas, cx, cy, radius * 0.72f, withAlpha(goldBright, fade), dp(2f), fxB, -t * 16f - boost * 1.4f)
-        ring(canvas, cx, cy, radius * 0.54f, withAlpha(goldMid, fade), dp(1f), fxC, t * 30f + boost * 2.2f)
-        ring(canvas, cx, cy, radius * 0.40f, withAlpha(goldBright, fade), dp(1.5f), fxD, -t * 50f - boost * 3f)
+        ring(canvas, cx, cy, radius * 0.72f, withAlpha(goldBright, fade), dp(2f), fxB, ringAngle(-16f, t, e, 3))
+        ring(canvas, cx, cy, radius * 0.54f, withAlpha(goldMid, fade), dp(1f), fxC, ringAngle(30f, t, e, 4))
+        ring(canvas, cx, cy, radius * 0.40f, withAlpha(goldBright, fade), dp(1.5f), fxD, ringAngle(-50f, t, e, 5))
         ring(canvas, cx, cy, radius * 0.23f, withAlpha(goldBright, fade), dp(1.5f), null, 0f)
 
-        // core (tap ke baad bada hota hai)
-        val coreBoost = 1f + 3f * ramp(e, 0f, 1.2f)
+        // lock hote hi chamak
+        if (tapped && e >= lockDur && e < lockDur + 0.35f) {
+            val k = 1f - ramp(e, lockDur, 0.35f)
+            ring(canvas, cx, cy, radius * 0.85f, withAlpha(goldBright, k), dp(3f), null, 0f)
+            ring(canvas, cx, cy, radius * 0.72f, withAlpha(goldBright, k), dp(3f), fxB, 0f)
+            ring(canvas, cx, cy, radius * 0.40f, withAlpha(goldBright, k), dp(3f), fxD, 0f)
+        }
+
+        // core (button ke samne ke baad bada hota hai)
+        val coreBoost = 1f + 3f * ramp(e, 0.5f, 0.9f)
         val pulse = 1f + 0.4f * sin(t * 3.14f)
         paint.style = Paint.Style.FILL
         if (tapped) {
@@ -238,7 +246,7 @@ class SplashView(
         // shockwaves
         if (tapped) {
             for (k in 0..2) {
-                val s = ramp(e, 0.15f + 0.3f * k, 1.1f)
+                val s = ramp(e, 0.6f + 0.3f * k, 1.0f)
                 if (s > 0f && s < 1f) {
                     val r0 = radius * 0.2f
                     paint.style = Paint.Style.STROKE
@@ -252,7 +260,7 @@ class SplashView(
         // title (tap ke baad glitch)
         val titleY = h * 0.58f
         val titleSize = w * 0.075f
-        if (tapped && e < 1.4f) {
+        if (tapped && e > 0.6f && e < 1.7f) {
             val j = (Math.random().toFloat() - 0.5f) * 2f * dp(5f)
             text(canvas, "J.A.R.V.I.S", cx + j, titleY, titleSize, withAlpha(goldMid, 0.55f), 0.25f, true, tfTitle)
             text(canvas, "J.A.R.V.I.S", cx - j, titleY, titleSize, withAlpha(goldDim, 0.55f), 0.25f, true, tfTitle)
@@ -296,13 +304,13 @@ class SplashView(
             )
         }
 
-        // TAP TO ENTER  ->  ACCESS GRANTED
+        // TAP TO ENTER button: tap par sikudkar core me sama jata hai
         val ba = ramp(t, 3.9f, 0.5f)
         val bw = w * 0.5f
         val bh = dp(44f)
         val by = h * 0.83f
-        if (!tapped) {
-            if (ba > 0f) {
+        if (ba > 0f) {
+            if (!tapped) {
                 val breathe = 0.7f + 0.3f * sin(t * 3f)
                 rect.set(cx - bw / 2f, by - bh / 2f, cx + bw / 2f, by + bh / 2f)
                 paint.style = Paint.Style.STROKE
@@ -313,19 +321,18 @@ class SplashView(
                     canvas, "TAP TO ENTER", cx, by + w * 0.012f, w * 0.032f,
                     withAlpha(goldBright, ba * breathe), 0.3f, true, mono
                 )
+            } else if (e < 0.6f) {
+                val s = ramp(e, 0f, 0.6f)
+                val ease = s * s
+                val curW = bw * (1f - ease) + dp(6f) * ease
+                val curH = bh * (1f - ease) + dp(6f) * ease
+                val curY = by + (cy - by) * ease
+                rect.set(cx - curW / 2f, curY - curH / 2f, cx + curW / 2f, curY + curH / 2f)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = dp(1.5f)
+                paint.color = withAlpha(goldBright, 1f - 0.4f * s)
+                canvas.drawRoundRect(rect, curH / 2f, curH / 2f, paint)
             }
-        } else {
-            val fl = if (((e * 14f).toInt()) % 2 == 0) 1f else 0.35f
-            val bw2 = w * 0.62f
-            rect.set(cx - bw2 / 2f, by - bh / 2f, cx + bw2 / 2f, by + bh / 2f)
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = dp(1.5f)
-            paint.color = withAlpha(goldBright, fl)
-            canvas.drawRoundRect(rect, bh / 2f, bh / 2f, paint)
-            text(
-                canvas, "ACCESS GRANTED", cx, by + w * 0.013f, w * 0.036f,
-                withAlpha(goldBright, fl), 0.3f, true, mono
-            )
         }
 
         // credit
@@ -335,15 +342,15 @@ class SplashView(
         )
 
         // sunehri roshni poori screen par fail jaati hai
-        if (tapped && e > 1.2f) {
-            val f = ramp(e, 1.2f, 0.8f)
+        if (tapped && e > 1.8f) {
+            val f = ramp(e, 1.8f, 0.7f)
             paint.style = Paint.Style.FILL
             paint.color = goldBright
             canvas.drawCircle(cx, cy, f * f * maxR, paint)
         }
 
         // sab khatam: dheere se gayab, neeche se app dikhega
-        if (tapped && e > 2.0f && !fading) {
+        if (tapped && e > 2.6f && !fading) {
             fading = true
             animate().alpha(0f).setDuration(350).withEndAction {
                 onEnter(this)
@@ -359,15 +366,7 @@ class SplashView(
             if (t > 1.5f) {
                 tapped = true
                 tapMs = SystemClock.uptimeMillis()
-                powerUpSound()
-                postDelayed({
-                    if (ttsReady) {
-                        tts?.speak(
-                            "Access granted. All systems online. Jarvis is ready.",
-                            TextToSpeech.QUEUE_FLUSH, null, "splash"
-                        )
-                    }
-                }, 500)
+                beepSound()
             }
         }
         return true
