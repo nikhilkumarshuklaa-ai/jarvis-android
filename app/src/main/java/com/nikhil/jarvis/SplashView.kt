@@ -7,9 +7,17 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
+import android.speech.tts.TextToSpeech
 import android.view.MotionEvent
 import android.view.View
+import java.util.Locale
+import kotlin.math.hypot
 import kotlin.math.sin
 
 class SplashView(
@@ -25,9 +33,17 @@ class SplashView(
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
+    private val tfTitle = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+
     private var startMs = 0L
     private var radius = 0f
-    private var exiting = false
+
+    private var tapped = false
+    private var tapMs = 0L
+    private var fading = false
+
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
 
     private var fxTicks: DashPathEffect? = null
     private var fxB: DashPathEffect? = null
@@ -55,6 +71,29 @@ class SplashView(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         startMs = SystemClock.uptimeMillis()
+
+        // robot awaaz pehle se taiyaar rakho
+        tts = TextToSpeech(context) { st ->
+            if (st == TextToSpeech.SUCCESS) {
+                tts?.language = Locale.US
+                tts?.setPitch(0.5f)
+                tts?.setSpeechRate(0.8f)
+                ttsReady = true
+            }
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        val engine = tts
+        tts = null
+        if (engine != null) {
+            // bolna poora hone do, phir band karo
+            Handler(Looper.getMainLooper()).postDelayed(
+                { engine.shutdown() },
+                if (tapped) 7000L else 0L
+            )
+        }
     }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
@@ -82,6 +121,46 @@ class SplashView(
         fxD = DashPathEffect(
             floatArrayOf(c5 / 6f * 0.55f, c5 / 6f * 0.45f), 0f
         )
+    }
+
+    private fun powerUpSound() {
+        Thread {
+            try {
+                val sr = 22050
+                val n = (sr * 1.1f).toInt()
+                val buf = ShortArray(n)
+                var phase = 0.0
+                for (i in 0 until n) {
+                    val p = i / n.toFloat()
+                    val f = 180.0 + 1500.0 * p * p
+                    phase += 2.0 * Math.PI * f / sr
+                    val env = (if (p < 0.08f) p / 0.08f else 1f) * (1f - p * 0.6f)
+                    buf[i] = (sin(phase) * 9000 * env).toInt().toShort()
+                }
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(sr)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(n * 2)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .build()
+                track.write(buf, 0, n)
+                track.play()
+                Thread.sleep(1300)
+                track.release()
+            } catch (e: Exception) {
+            }
+        }.start()
     }
 
     private fun ring(
@@ -118,13 +197,16 @@ class SplashView(
 
         val w = width.toFloat()
         val h = height.toFloat()
-        val t = (SystemClock.uptimeMillis() - startMs) / 1000f
+        val now = SystemClock.uptimeMillis()
+        val t = (now - startMs) / 1000f
+        val e = if (tapped) (now - tapMs) / 1000f else 0f
 
         canvas.drawColor(bg)
 
         val cx = w / 2f
         val cy = h * 0.29f
         val fade = ramp(t, 0f, 0.8f)
+        val maxR = hypot(w, h)
 
         // upar se neeche jaati patli line
         paint.style = Paint.Style.STROKE
@@ -133,26 +215,51 @@ class SplashView(
         val sy = ((t * 0.2f) % 1f) * h
         canvas.drawLine(0f, sy, w, sy, paint)
 
-        // ghoomte hue rings
-        ring(canvas, cx, cy, radius, withAlpha(goldMid, fade * 0.8f), dp(5f), fxTicks, t * 9f)
+        // tap ke baad rings tez ghoomte hain
+        val boost = e * e * 240f
+        ring(canvas, cx, cy, radius, withAlpha(goldMid, fade * 0.8f), dp(5f), fxTicks, t * 9f + boost * 0.5f)
         ring(canvas, cx, cy, radius * 0.85f, withAlpha(goldDim, fade), dp(0.8f), null, 0f)
-        ring(canvas, cx, cy, radius * 0.72f, withAlpha(goldBright, fade), dp(2f), fxB, -t * 16f)
-        ring(canvas, cx, cy, radius * 0.54f, withAlpha(goldMid, fade), dp(1f), fxC, t * 30f)
-        ring(canvas, cx, cy, radius * 0.40f, withAlpha(goldBright, fade), dp(1.5f), fxD, -t * 50f)
+        ring(canvas, cx, cy, radius * 0.72f, withAlpha(goldBright, fade), dp(2f), fxB, -t * 16f - boost * 1.4f)
+        ring(canvas, cx, cy, radius * 0.54f, withAlpha(goldMid, fade), dp(1f), fxC, t * 30f + boost * 2.2f)
+        ring(canvas, cx, cy, radius * 0.40f, withAlpha(goldBright, fade), dp(1.5f), fxD, -t * 50f - boost * 3f)
         ring(canvas, cx, cy, radius * 0.23f, withAlpha(goldBright, fade), dp(1.5f), null, 0f)
 
-        // dhadakta core
+        // core (tap ke baad bada hota hai)
+        val coreBoost = 1f + 3f * ramp(e, 0f, 1.2f)
         val pulse = 1f + 0.4f * sin(t * 3.14f)
         paint.style = Paint.Style.FILL
+        if (tapped) {
+            paint.color = withAlpha(goldBright, 0.25f)
+            canvas.drawCircle(cx, cy, radius * 0.16f * coreBoost, paint)
+        }
         paint.color = withAlpha(goldBright, fade)
-        canvas.drawCircle(cx, cy, radius * 0.09f * pulse, paint)
+        canvas.drawCircle(cx, cy, radius * 0.09f * pulse * coreBoost, paint)
 
-        // title
+        // shockwaves
+        if (tapped) {
+            for (k in 0..2) {
+                val s = ramp(e, 0.15f + 0.3f * k, 1.1f)
+                if (s > 0f && s < 1f) {
+                    val r0 = radius * 0.2f
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = dp(2.5f) * (1f - s) + dp(0.5f)
+                    paint.color = withAlpha(goldBright, (1f - s) * 0.9f)
+                    canvas.drawCircle(cx, cy, r0 + (maxR * 0.6f - r0) * s, paint)
+                }
+            }
+        }
+
+        // title (tap ke baad glitch)
         val titleY = h * 0.58f
+        val titleSize = w * 0.075f
+        if (tapped && e < 1.4f) {
+            val j = (Math.random().toFloat() - 0.5f) * 2f * dp(5f)
+            text(canvas, "J.A.R.V.I.S", cx + j, titleY, titleSize, withAlpha(goldMid, 0.55f), 0.25f, true, tfTitle)
+            text(canvas, "J.A.R.V.I.S", cx - j, titleY, titleSize, withAlpha(goldDim, 0.55f), 0.25f, true, tfTitle)
+        }
         text(
-            canvas, "J.A.R.V.I.S", cx, titleY, w * 0.075f,
-            withAlpha(goldBright, ramp(t, 0.3f, 1.2f)), 0.25f, true,
-            Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            canvas, "J.A.R.V.I.S", cx, titleY, titleSize,
+            withAlpha(goldBright, ramp(t, 0.3f, 1.2f)), 0.25f, true, tfTitle
         )
 
         // title ke neeche line + diamond
@@ -177,54 +284,44 @@ class SplashView(
             withAlpha(goldText, ramp(t, 0.8f, 1f)), 0.35f, true, Typeface.MONOSPACE
         )
 
-        // boot lines
+        // boot lines (tap ke baad gayab)
         val mono = Typeface.MONOSPACE
         val lineStep = h * 0.03f
+        val bootFade = 1f - ramp(e, 0f, 0.4f)
         bootLines.forEachIndexed { i, (s, start) ->
             val c = if (i == bootLines.lastIndex) goldBright else goldMid
             text(
                 canvas, s, w * 0.22f, h * 0.69f + i * lineStep, w * 0.032f,
-                withAlpha(c, ramp(t, start, 0.3f)), 0.05f, false, mono
+                withAlpha(c, ramp(t, start, 0.3f) * bootFade), 0.05f, false, mono
             )
         }
 
-        // TAP TO ENTER
+        // TAP TO ENTER  ->  ACCESS GRANTED
         val ba = ramp(t, 3.9f, 0.5f)
-        if (ba > 0f) {
-            val breathe = 0.7f + 0.3f * sin(t * 3f)
-            val bw = w * 0.5f
-            val bh = dp(44f)
-            val by = h * 0.83f
-            rect.set(cx - bw / 2f, by - bh / 2f, cx + bw / 2f, by + bh / 2f)
+        val bw = w * 0.5f
+        val bh = dp(44f)
+        val by = h * 0.83f
+        if (!tapped) {
+            if (ba > 0f) {
+                val breathe = 0.7f + 0.3f * sin(t * 3f)
+                rect.set(cx - bw / 2f, by - bh / 2f, cx + bw / 2f, by + bh / 2f)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = dp(1f)
+                paint.color = withAlpha(goldBright, ba * breathe)
+                canvas.drawRoundRect(rect, bh / 2f, bh / 2f, paint)
+                text(
+                    canvas, "TAP TO ENTER", cx, by + w * 0.012f, w * 0.032f,
+                    withAlpha(goldBright, ba * breathe), 0.3f, true, mono
+                )
+            }
+        } else {
+            val fl = if (((e * 14f).toInt()) % 2 == 0) 1f else 0.35f
+            val bw2 = w * 0.62f
+            rect.set(cx - bw2 / 2f, by - bh / 2f, cx + bw2 / 2f, by + bh / 2f)
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = dp(1f)
-            paint.color = withAlpha(goldBright, ba * breathe)
+            paint.strokeWidth = dp(1.5f)
+            paint.color = withAlpha(goldBright, fl)
             canvas.drawRoundRect(rect, bh / 2f, bh / 2f, paint)
             text(
-                canvas, "TAP TO ENTER", cx, by + w * 0.012f, w * 0.032f,
-                withAlpha(goldBright, ba * breathe), 0.3f, true, mono
-            )
-        }
-
-        // credit
-        text(
-            canvas, "DEVELOPED BY NIKHIL SHUKLA", cx, h * 0.955f, w * 0.024f,
-            withAlpha(goldDim, fade), 0.3f, true, mono
-        )
-
-        postInvalidateOnAnimation()
-    }
-
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.action == MotionEvent.ACTION_UP && !exiting) {
-            val t = (SystemClock.uptimeMillis() - startMs) / 1000f
-            if (t > 1.5f) {
-                exiting = true
-                animate().alpha(0f).setDuration(400).withEndAction {
-                    onEnter(this)
-                }.start()
-            }
-        }
-        return true
-    }
-}
+                canvas, "ACCESS GRANTED", cx, by + w * 0.013f, w * 0.036f,
+                withAlpha(goldBright, fl), 0.
