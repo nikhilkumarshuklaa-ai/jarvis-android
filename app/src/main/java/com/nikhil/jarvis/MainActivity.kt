@@ -297,7 +297,7 @@ class MainActivity : AppCompatActivity() {
         )
 
         val version = TextView(this).apply {
-            text = "SYSTEM 3.0"
+            text = "SYSTEM 4.0"
             textSize = 10f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(green)
