@@ -23,6 +23,14 @@ object Brain {
         "pata kar", "khabar", "samachar", "taaza"
     )
 
+    private val FILLER = listOf(
+        "internet se pata karke batao", "internet se pata karo",
+        "internet se pata kar", "pata karke batao", "pata karo",
+        "इंटरनेट से पता करके बताओ", "इंटरनेट से पता करो", "पता करके बताओ",
+        "सर्च करो", "search karo", "search kar", "jarvis", "जारविस",
+        "batao", "bataao", "बताओ"
+    )
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(90, TimeUnit.SECONDS)
@@ -65,6 +73,19 @@ COMMANDS HE USES MOST: $stats
 """.trimIndent()
     }
 
+    private fun cleanQuery(text: String): String {
+        var q = text
+        FILLER.forEach { q = q.replace(it, " ", ignoreCase = true) }
+        q = q.replace(Regex("[,?!।]"), " ").replace(Regex("\\s+"), " ").trim()
+        if (q.isBlank()) q = text
+        val isNews = listOf("khabar", "खबर", "news", "न्यूज़", "taaza", "ताज़ा")
+            .any { text.contains(it, ignoreCase = true) }
+        if (isNews && !q.contains("india", true) && !q.contains("भारत")) {
+            q = "India news today"
+        }
+        return q
+    }
+
     private fun sourceName(url: String): String {
         return try {
             (URI(url).host ?: url).removePrefix("www.")
@@ -77,7 +98,7 @@ COMMANDS HE USES MOST: $stats
     private fun tavilySearch(key: String, query: String): String? {
         return try {
             val body = JSONObject()
-                .put("query", query.take(300))
+                .put("query", cleanQuery(query).take(300))
                 .put("max_results", 3)
                 .put("search_depth", "basic")
 
