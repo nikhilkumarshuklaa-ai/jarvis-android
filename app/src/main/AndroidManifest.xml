@@ -1,7 +1,7 @@
 
-<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- CORE PERMISSIONS -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -9,13 +9,19 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- DEVICE ACCESS -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+
+    <!-- CALL PERMISSIONS -->
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
+
+    <!-- CONTACTS AND SMS -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.READ_SMS" />
@@ -27,19 +33,9 @@
         android:label="@string/app_name"
         android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
 
-        <!-- LOGIN / REGISTER -->
+        <!-- LOGIN SCREEN: APP LAUNCHER -->
         <activity
             android:name=".LoginActivity"
-            android:exported="false" />
-
-        <!-- VISION AI -->
-        <activity
-            android:name=".VisionActivity"
-            android:exported="false" />
-
-        <!-- MAIN JARVIS DASHBOARD -->
-        <activity
-            android:name=".MainActivity"
             android:exported="true">
 
             <intent-filter>
@@ -49,11 +45,23 @@
 
         </activity>
 
+        <!-- MAIN DASHBOARD -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="false" />
+
+        <!-- VISION AI -->
+        <activity
+            android:name=".VisionActivity"
+            android:exported="false" />
+
+        <!-- BACKGROUND JARVIS SERVICE -->
         <service
             android:name=".JarvisService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <!-- NOTIFICATION LISTENER -->
         <service
             android:name=".JarvisNotificationListener"
             android:exported="true"
@@ -66,6 +74,7 @@
 
         </service>
 
+        <!-- ACCESSIBILITY SERVICE -->
         <service
             android:name=".JarvisAccessibilityService"
             android:exported="true"
@@ -82,6 +91,7 @@
 
         </service>
 
+        <!-- BOOT RECEIVER -->
         <receiver
             android:name=".BootReceiver"
             android:exported="true">
@@ -92,6 +102,7 @@
 
         </receiver>
 
+        <!-- CALL RECEIVER -->
         <receiver
             android:name=".CallReceiver"
             android:exported="true">
