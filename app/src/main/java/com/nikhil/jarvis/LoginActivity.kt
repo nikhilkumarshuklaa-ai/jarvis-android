@@ -1,3 +1,4 @@
+
 package com.nikhil.jarvis
 
 import android.app.Activity
@@ -7,6 +8,9 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
+import android.view.inputmethod.InputMethodManager
+import android.content.Context
+import android.content.Intent
 import android.widget.*
 import com.google.firebase.auth.FirebaseAuth
 
@@ -17,17 +21,26 @@ class LoginActivity : Activity() {
     private lateinit var password: EditText
     private lateinit var loginButton: Button
     private lateinit var heading: TextView
+
     private var registerMode = false
 
     private val cyan = Color.rgb(53, 223, 255)
     private val white = Color.WHITE
     private val muted = Color.rgb(145, 157, 175)
 
-    private fun shape(color: Int, stroke: Int = Color.TRANSPARENT): GradientDrawable {
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
+    private fun shape(
+        color: Int,
+        stroke: Int = Color.TRANSPARENT
+    ): GradientDrawable {
         return GradientDrawable().apply {
             setColor(color)
-            cornerRadius = 14f
-            if (stroke != Color.TRANSPARENT) setStroke(1, stroke)
+            cornerRadius = dp(14).toFloat()
+            if (stroke != Color.TRANSPARENT) {
+                setStroke(dp(1), stroke)
+            }
         }
     }
 
@@ -41,7 +54,10 @@ class LoginActivity : Activity() {
         textSize = size
         setTextColor(color)
         gravity = Gravity.CENTER
-        if (bold) typeface = Typeface.DEFAULT_BOLD
+
+        if (bold) {
+            typeface = Typeface.DEFAULT_BOLD
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,12 +76,13 @@ class LoginActivity : Activity() {
         val scroll = ScrollView(this).apply {
             setBackgroundColor(Color.BLACK)
             isFillViewport = true
+            overScrollMode = View.OVER_SCROLL_NEVER
         }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(22, 28, 22, 28)
+            setPadding(dp(22), dp(28), dp(22), dp(28))
         }
 
         scroll.addView(root)
@@ -78,16 +95,31 @@ class LoginActivity : Activity() {
         )
 
         root.addView(
-            text("PERSONAL INTELLIGENCE SYSTEM", 10f, muted, true)
+            text(
+                "PERSONAL INTELLIGENCE SYSTEM",
+                10f,
+                muted,
+                true
+            )
         )
 
-        // ROBOT / VISUAL AREA
+        // NEURAL INTERFACE
 
         val visual = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = shape(Color.rgb(5, 13, 25), Color.rgb(35, 91, 125))
-            setPadding(12, 22, 12, 22)
+
+            background = shape(
+                Color.rgb(5, 13, 25),
+                Color.rgb(35, 91, 125)
+            )
+
+            setPadding(
+                dp(12),
+                dp(22),
+                dp(12),
+                dp(22)
+            )
         }
 
         val core = TextView(this).apply {
@@ -100,32 +132,61 @@ class LoginActivity : Activity() {
         visual.addView(core)
 
         visual.addView(
-            text("JARVIS NEURAL INTERFACE", 12f, cyan, true)
+            text(
+                "JARVIS NEURAL INTERFACE",
+                12f,
+                cyan,
+                true
+            )
         )
 
         visual.addView(
-            text("SECURE ACCESS • SYSTEM 3.0.1", 9f, muted)
+            text(
+                "SECURE ACCESS • SYSTEM 3.0.1",
+                9f,
+                muted
+            )
         )
 
         val visualParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
-            190
+            dp(190)
         )
-        visualParams.setMargins(0, 25, 0, 20)
+
+        visualParams.setMargins(
+            0,
+            dp(25),
+            0,
+            dp(20)
+        )
+
         root.addView(visual, visualParams)
 
         // LOGIN PANEL
 
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+
             background = shape(
                 Color.rgb(9, 17, 29),
                 Color.rgb(39, 76, 105)
             )
-            setPadding(20, 24, 20, 22)
+
+            setPadding(
+                dp(20),
+                dp(24),
+                dp(20),
+                dp(22)
+            )
         }
 
-        heading = text("Hello!\nWelcome Back", 25f, white, true)
+        heading = text(
+            "Hello!\nWelcome Back",
+            25f,
+            white,
+            true
+        )
+
         panel.addView(heading)
 
         panel.addView(
@@ -136,43 +197,81 @@ class LoginActivity : Activity() {
             )
         )
 
-        // EMAIL
+        // EMAIL FIELD
 
         email = EditText(this).apply {
             hint = "Enter Email"
-            setTextColor(white)
+
+            setTextColor(Color.WHITE)
             setHintTextColor(muted)
+
             textSize = 14f
             inputType = 33
-            singleLine = true
-            background = shape(Color.rgb(232, 239, 247))
-            setPadding(15, 5, 15, 5)
+
+            setSingleLine(true)
+
+            background = shape(
+                Color.rgb(6, 19, 33),
+                Color.rgb(39, 91, 125)
+            )
+
+            setPadding(
+                dp(15),
+                dp(5),
+                dp(15),
+                dp(5)
+            )
         }
 
         addField(panel, email)
 
-        // PASSWORD
+        // PASSWORD FIELD
 
         password = EditText(this).apply {
             hint = "Enter Password"
-            setTextColor(white)
+
+            setTextColor(Color.WHITE)
             setHintTextColor(muted)
+
             textSize = 14f
             inputType = 129
-            singleLine = true
-            background = shape(Color.rgb(232, 239, 247))
-            setPadding(15, 5, 15, 5)
+
+            setSingleLine(true)
+
+            background = shape(
+                Color.rgb(6, 19, 33),
+                Color.rgb(39, 91, 125)
+            )
+
+            setPadding(
+                dp(15),
+                dp(5),
+                dp(15),
+                dp(5)
+            )
         }
 
         addField(panel, password)
 
         // FORGOT PASSWORD
 
-        val forgot = text("Recover Password?", 11f, cyan)
+        val forgot = text(
+            "Recover Password?",
+            11f,
+            cyan
+        )
+
         forgot.gravity = Gravity.END
-        forgot.setPadding(0, 5, 0, 15)
+
+        forgot.setPadding(
+            0,
+            dp(5),
+            0,
+            dp(15)
+        )
 
         forgot.setOnClickListener {
+
             val address = email.text.toString().trim()
 
             if (address.isEmpty()) {
@@ -191,14 +290,19 @@ class LoginActivity : Activity() {
 
         panel.addView(forgot)
 
-        // SIGN IN
+        // SIGN IN BUTTON
 
         loginButton = Button(this).apply {
+
             text = "SIGN IN"
+
             isAllCaps = false
             textSize = 15f
+
             typeface = Typeface.DEFAULT_BOLD
+
             setTextColor(Color.BLACK)
+
             background = shape(white)
         }
 
@@ -206,7 +310,7 @@ class LoginActivity : Activity() {
             loginButton,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                52
+                dp(52)
             )
         )
 
@@ -217,10 +321,14 @@ class LoginActivity : Activity() {
         // DIVIDER
 
         panel.addView(
-            text("────────  OR CONTINUE WITH  ────────", 10f, muted)
+            text(
+                "────────  OR CONTINUE WITH  ────────",
+                10f,
+                muted
+            )
         )
 
-        // SOCIAL BUTTONS - VISUAL ONLY
+        // SOCIAL BUTTONS
 
         val social = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -228,28 +336,49 @@ class LoginActivity : Activity() {
         }
 
         listOf("G", "●", "f").forEachIndexed { index, symbol ->
+
             val button = Button(this).apply {
+
                 text = symbol
                 textSize = 19f
                 isAllCaps = false
+
                 setTextColor(
-                    if (index == 0) Color.rgb(66, 133, 244)
-                    else Color.BLACK
+                    if (index == 0) {
+                        Color.rgb(66, 133, 244)
+                    } else {
+                        Color.BLACK
+                    }
                 )
+
                 background = shape(white)
+
                 setOnClickListener {
-                    toast("Social login is not configured yet")
+                    toast(
+                        "Social login is not configured yet"
+                    )
                 }
             }
 
-            val lp = LinearLayout.LayoutParams(0, 48, 1f)
-            lp.setMargins(5, 12, 5, 12)
+            val lp = LinearLayout.LayoutParams(
+                0,
+                dp(48),
+                1f
+            )
+
+            lp.setMargins(
+                dp(5),
+                dp(12),
+                dp(5),
+                dp(12)
+            )
+
             social.addView(button, lp)
         }
 
         panel.addView(social)
 
-        // CREATE ACCOUNT
+        // REGISTER / LOGIN TOGGLE
 
         val account = text(
             "Don't have an account? Create Account",
@@ -257,9 +386,15 @@ class LoginActivity : Activity() {
             white
         )
 
-        account.setPadding(0, 15, 0, 0)
+        account.setPadding(
+            0,
+            dp(15),
+            0,
+            0
+        )
 
         account.setOnClickListener {
+
             registerMode = !registerMode
 
             heading.text = if (registerMode) {
@@ -283,28 +418,42 @@ class LoginActivity : Activity() {
 
         panel.addView(account)
 
-        val panelParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        )
-        root.addView(panel, panelParams)
+        root.addView(panel)
 
         root.addView(
-            text("SECURED BY FIREBASE AUTHENTICATION", 9f, muted)
-                .apply {
-                    setPadding(0, 20, 0, 0)
-                }
+            text(
+                "SECURED BY FIREBASE AUTHENTICATION",
+                9f,
+                muted
+            ).apply {
+                setPadding(0, dp(20), 0, 0)
+            }
         )
     }
 
-    private fun addField(parent: LinearLayout, field: EditText) {
+    // FIELD DESIGN
+
+    private fun addField(
+        parent: LinearLayout,
+        field: EditText
+    ) {
+
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
-            53
+            dp(53)
         )
-        lp.setMargins(0, 15, 0, 0)
+
+        lp.setMargins(
+            0,
+            dp(15),
+            0,
+            0
+        )
+
         parent.addView(field, lp)
     }
+
+    // FIREBASE AUTHENTICATION
 
     private fun authenticate() {
 
@@ -317,38 +466,77 @@ class LoginActivity : Activity() {
         }
 
         if (pass.length < 6) {
-            toast("Password must contain at least 6 characters")
+            toast(
+                "Password must contain at least 6 characters"
+            )
             return
         }
 
         loginButton.isEnabled = false
 
-        val task = if (registerMode) {
-            auth.createUserWithEmailAndPassword(mail, pass)
+        loginButton.text = if (registerMode) {
+            "CREATING ACCOUNT..."
         } else {
-            auth.signInWithEmailAndPassword(mail, pass)
+            "AUTHENTICATING..."
+        }
+
+        val task = if (registerMode) {
+
+            auth.createUserWithEmailAndPassword(
+                mail,
+                pass
+            )
+
+        } else {
+
+            auth.signInWithEmailAndPassword(
+                mail,
+                pass
+            )
         }
 
         task.addOnCompleteListener { result ->
-            loginButton.isEnabled = true
 
             if (result.isSuccessful) {
+
                 toast("Authentication successful")
                 openDashboard()
+
             } else {
-                toast(result.exception?.message ?: "Authentication failed")
+
+                loginButton.isEnabled = true
+
+                loginButton.text = if (registerMode) {
+                    "CREATE ACCOUNT"
+                } else {
+                    "SIGN IN"
+                }
+
+                toast(
+                    result.exception?.localizedMessage
+                        ?: "Authentication failed"
+                )
             }
         }
     }
 
+    // OPEN MAIN DASHBOARD
+
     private fun openDashboard() {
+
         startActivity(
-            android.content.Intent(this, MainActivity::class.java)
+            Intent(this, MainActivity::class.java)
         )
+
         finish()
     }
 
     private fun toast(message: String) {
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+
+        Toast.makeText(
+            this,
+            message,
+            Toast.LENGTH_LONG
+        ).show()
     }
 }
