@@ -246,7 +246,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         scroll.addView(root)
-        setContentView(scroll)
+
+        val frame = android.widget.FrameLayout(this)
+        frame.addView(scroll)
+        setContentView(frame)
+
+        if (savedInstanceState == null) {
+            frame.addView(SplashView(this) { v -> frame.removeView(v) })
+        }
 
         homeScreen = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
