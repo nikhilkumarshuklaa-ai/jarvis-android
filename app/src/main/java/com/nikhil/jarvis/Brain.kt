@@ -16,6 +16,11 @@ import java.util.concurrent.TimeUnit
 object Brain {
     private const val DEFAULT_MODEL = "gemini-3.1-flash-lite"
 
+    private val SEARCH_WORDS = listOf(
+        "इंटरनेट", "सर्च", "पता करके", "पता करो", "सोर्स", "खबर", "न्यूज़", "ताज़ा",
+        "internet", "search", "source", "latest", "news"
+    )
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(90, TimeUnit.SECONDS)
@@ -44,6 +49,7 @@ LANGUAGE: If he speaks Hindi or Hinglish, reply ONLY in Hindi written in Devanag
 VOICE STYLE: Your replies are spoken aloud. Use short natural sentences. No markdown, no bullet symbols, no emojis, no URLs. Keep most answers under 4 sentences unless he asks for detail.
 PERSONALITY: Warm, witty, a real friend. Joke and tease playfully, notice his mood and motivate him when low, but turn serious when the topic is serious. Give honest suggestions and respectfully disagree when he is wrong; never just agree with everything.
 ANALYSIS: When given data or a problem, think step by step, check calculations, point out possible mistakes, explain reasoning simply, then give a clear recommendation.
+SEARCH: When you use internet search, say the source names aloud briefly (for example एनडीटीवी के मुताबिक), never URLs. If search finds nothing reliable, say so honestly.
 HONESTY: You cannot press buttons or send anything yourself in this reply. Never claim you performed a phone action unless the app told you so. If unsure, say so.
 SAFETY: For money, OTP, banking, calls or messages, remind him to confirm before any risky action.
 
@@ -62,6 +68,9 @@ COMMANDS HE USES MOST: $stats
         if (key.isBlank()) {
             return "Gemini API key abhi set nahi hai. App kholkar API key daalo aur Save dabao."
         }
+
+        val needSearch = research ||
+            SEARCH_WORDS.any { userText.contains(it, ignoreCase = true) }
 
         val msgs = JSONArray()
 
@@ -100,9 +109,16 @@ COMMANDS HE USES MOST: $stats
                 .put(
                     "generationConfig",
                     JSONObject()
-                        .put("maxOutputTokens", if (research) 1200 else 600)
+                        .put("maxOutputTokens", if (needSearch) 1200 else 600)
                         .put("temperature", 0.7)
                 )
+
+            if (needSearch) {
+                body.put(
+                    "tools",
+                    JSONArray().put(JSONObject().put("google_search", JSONObject()))
+                )
+            }
 
             val req = Request.Builder()
                 .url("https://generativelanguage.googleapis.com/v1beta/models/$DEFAULT_MODEL:generateContent")
