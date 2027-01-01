@@ -1,0 +1,29 @@
+// LEFT REAL ROBOT IMAGE
+
+val robotArea = FrameLayout(this).apply {
+    background = rounded(
+        Color.BLACK,
+        Color.TRANSPARENT,
+        16
+    )
+    clipToOutline = true
+}
+
+val robotImage = ImageView(this).apply {
+    setImageResource(R.drawable.jarvis_robot)
+    scaleType = ImageView.ScaleType.CENTER_CROP
+    contentDescription = "JARVIS futuristic robot"
+}
+
+robotArea.addView(
+    robotImage,
+    FrameLayout.LayoutParams(
+        FrameLayout.LayoutParams.MATCH_PARENT,
+        FrameLayout.LayoutParams.MATCH_PARENT
+    )
+)
+
+panel.addView(
+    robotArea,
+    LinearLayout.LayoutParams(0, -1, 0.90f)
+)
