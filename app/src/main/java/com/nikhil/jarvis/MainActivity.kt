@@ -1,3 +1,4 @@
+
 package com.nikhil.jarvis
 
 import android.Manifest
@@ -27,8 +28,10 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AlertDialog
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import com.google.firebase.auth.FirebaseAuth
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -410,26 +413,9 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
         }
 
-        metricCard(
-            metrics,
-            "AI ENGINE",
-            "GEMINI",
-            "API integration"
-        )
-
-        metricCard(
-            metrics,
-            "VOICE",
-            "ACTIVE",
-            "Voice module"
-        )
-
-        metricCard(
-            metrics,
-            "SECURITY",
-            "LOCAL",
-            "Device settings"
-        )
+        metricCard(metrics, "AI ENGINE", "GEMINI", "API integration")
+        metricCard(metrics, "VOICE", "ACTIVE", "Voice module")
+        metricCard(metrics, "SECURITY", "LOCAL", "Device settings")
 
         systemPanel.addView(metrics)
 
@@ -494,10 +480,6 @@ class MainActivity : AppCompatActivity() {
 
         homeScreen.addView(commandPanel)
 
-        // =====================================
-        // JARVIS VISION INTELLIGENCE MODULE
-        // =====================================
-
         val visionPanel = panel()
 
         sectionTitle(
@@ -514,10 +496,7 @@ class MainActivity : AppCompatActivity() {
             true
         )
 
-        actionButton(
-            visionPanel,
-            "◈  LAUNCH VISION AI"
-        ) {
+        actionButton(visionPanel, "◈  LAUNCH VISION AI") {
             try {
                 startActivity(
                     Intent(this, VisionActivity::class.java)
@@ -532,10 +511,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         homeScreen.addView(visionPanel)
-
-        // =====================================
-        // END VISION INTELLIGENCE MODULE
-        // =====================================
 
         val langPanel = panel()
 
@@ -630,29 +605,10 @@ class MainActivity : AppCompatActivity() {
             "CONFIGURE YOUR AI AND VOICE SERVICES"
         )
 
-        val gemini = field(
-            keyPanel,
-            "Gemini API key",
-            true
-        )
-
-        val pico = field(
-            keyPanel,
-            "Picovoice AccessKey",
-            true
-        )
-
-        val tavily = field(
-            keyPanel,
-            "Tavily API key (internet search)",
-            true
-        )
-
-        val vip = field(
-            keyPanel,
-            "Important keywords: boss, client, urgent",
-            false
-        )
+        val gemini = field(keyPanel, "Gemini API key", true)
+        val pico = field(keyPanel, "Picovoice AccessKey", true)
+        val tavily = field(keyPanel, "Tavily API key (internet search)", true)
+        val vip = field(keyPanel, "Important keywords: boss, client, urgent", false)
 
         actionButton(keyPanel, "SAVE CONFIGURATION") {
 
@@ -770,7 +726,81 @@ class MainActivity : AppCompatActivity() {
         }
 
         settingsScreen.addView(privacyPanel)
+
+        // =====================================
+        // ACCOUNT SECURITY & LOGOUT
+        // =====================================
+
+        val accountPanel = panel()
+
+        sectionTitle(
+            accountPanel,
+            "ACCOUNT SECURITY",
+            "MANAGE YOUR JARVIS LOGIN SESSION"
+        )
+
+        label(
+            accountPanel,
+            "Sign out from your account and return to the secure login screen.",
+            11f,
+            muted
+        )
+
+        actionButton(accountPanel, "⏻  SECURE LOGOUT") {
+            logoutUser()
+        }
+
+        settingsScreen.addView(accountPanel)
+
+        // =====================================
+        // END ACCOUNT SECURITY
+        // =====================================
     }
+
+    // =====================================
+    // SECURE LOGOUT FUNCTION
+    // =====================================
+
+    private fun logoutUser() {
+
+        AlertDialog.Builder(this)
+            .setTitle("SECURE LOGOUT")
+            .setMessage(
+                "Are you sure you want to logout from JARVIS?"
+            )
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("LOGOUT") { _, _ ->
+
+                try {
+                    startService(
+                        Intent(this, JarvisService::class.java)
+                            .setAction(JarvisService.ACTION_STOP)
+                    )
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+
+                Prefs.set(this, "enabled", "0")
+
+                FirebaseAuth.getInstance().signOut()
+
+                val loginIntent = Intent(
+                    this,
+                    LoginActivity::class.java
+                ).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TASK
+                }
+
+                startActivity(loginIntent)
+                finish()
+            }
+            .show()
+    }
+
+    // =====================================
+    // END SECURE LOGOUT FUNCTION
+    // =====================================
 
     private fun toggleJarvis() {
 
