@@ -181,7 +181,7 @@ class LoginActivity : Activity() {
         panelParams.setMargins(0, dp(5), 0, dp(15))
         root.addView(panel, panelParams)
 
-        // LEFT: REAL ROBOT IMAGE
+        // LEFT: ROBOT IMAGE
 
         val robotArea = FrameLayout(this).apply {
             background = rounded(
@@ -194,7 +194,10 @@ class LoginActivity : Activity() {
 
         val robotImage = ImageView(this).apply {
             setImageResource(R.drawable.jarvis_robot)
-            scaleType = ImageView.ScaleType.CENTER_CROP
+
+            // FIX: SHOW FULL IMAGE WITHOUT CROPPING
+            scaleType = ImageView.ScaleType.FIT_CENTER
+
             contentDescription = "JARVIS futuristic robot"
             adjustViewBounds = false
         }
